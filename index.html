@@ -1,0 +1,3810 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <meta name="theme-color" content="#040B1F" />
+  <meta name="application-name" content="GGPIC Clock" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="apple-mobile-web-app-title" content="GGPIC Clock" />
+  <meta name="application-name" content="GGPIC Clock" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <title>GGPIC Clock — Champions Assembly Broadcast Display</title>
+
+  <!-- Dynamic PWA Manifest & Icons (populated at boot with 192x192 & 512x512 PNG from Image 2) -->
+  <link id="app-manifest-link" rel="manifest" href="data:application/manifest+json;charset=utf-8,%7B%22name%22%3A%22GGPIC%20Clock%22%2C%22short_name%22%3A%22GGPIC%20Clock%22%2C%22start_url%22%3A%22.%2F%22%2C%22display%22%3A%22standalone%22%2C%22background_color%22%3A%22%23040B1F%22%2C%22theme_color%22%3A%22%23040B1F%22%7D" />
+  <link id="app-favicon-png" rel="icon" type="image/png" sizes="512x512" />
+  <link id="app-favicon-192" rel="icon" type="image/png" sizes="192x192" />
+  <link id="app-apple-icon" rel="apple-touch-icon" sizes="512x512" />
+
+  <style>
+    /* =========================================================================
+       1. ROOT VIEWPORT & THEME VARIABLES (100% OFFLINE-SAFE, ZERO SCROLLBARS)
+       ========================================================================= */
+    :root {
+      --bg-deep: #040B1F;
+      --bg-surface: #061336;
+      --bg-surface-elevated: #0B1D4D;
+      --accent-gold: #D8B863;
+      --accent-gold-soft: rgba(216, 184, 99, 0.28);
+      --accent-flame: #F27918;
+      --accent-flame-soft: rgba(242, 121, 24, 0.35);
+      --text-primary: #F8FAFC;
+      --text-secondary: #CBD5E1;
+      --glass-bg: rgba(6, 19, 54, 0.62);
+      --glass-border: rgba(216, 184, 99, 0.32);
+
+      /* Stage Typography Defaults (Preserved Exact Specs) */
+      --header-brand-size: 25px;
+      --header-service-size: 25px;
+      --analog-font-size: 200;
+      --analog-date-size: 25px;
+      --digital-ampm-size: 100px;
+      --marquee-font-size: 40px;
+      --marquee-duration: 28s;
+
+      /* Dynamic layout variables computed via ResizeObserver + container queries */
+      --dial-size: min(64cqh, 64cqw);
+      --digital-time-size: clamp(48px, 18cqw, 240px);
+      --timer-time-size: clamp(54px, 19cqw, 260px);
+      --stage-bg-opacity: 0.45;
+      --stage-bg-blur: 0px;
+      --dial-logo-opacity: 0.32;
+      --dial-logo-scale: 0.34;
+    }
+
+    *, *::before, *::after {
+      box-sizing: border-box;
+    }
+
+    html, body {
+      width: 100%;
+      height: 100%;
+      margin: 0;
+      padding: 0;
+      overflow: hidden;
+      background-color: var(--bg-deep);
+      color: var(--text-primary);
+      font-family: "Inter", "Segoe UI", -apple-system, BlinkMacSystemFont, Roboto, Helvetica, Arial, sans-serif;
+      -webkit-font-smoothing: antialiased;
+      user-select: none;
+    }
+
+    /* =========================================================================
+       2. OPERATOR CONSOLE SHELL — TRUE 100vw x 100dvh, NO MAX-WIDTH CAP
+       ========================================================================= */
+    #app-root {
+      width: 100vw;
+      height: 100vh;
+      height: 100dvh;
+      max-width: none;
+      margin: 0;
+      padding: 0;
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+      background: radial-gradient(circle at 20% 0%, rgba(216, 184, 99, 0.08), transparent 45%),
+                  radial-gradient(circle at 85% 100%, rgba(242, 121, 24, 0.08), transparent 45%),
+                  var(--bg-deep);
+    }
+
+    #operator-topbar {
+      flex: 0 0 58px;
+      width: 100%;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      padding: 0 16px;
+      background: rgba(4, 11, 31, 0.94);
+      border-bottom: 1px solid rgba(216, 184, 99, 0.24);
+      z-index: 40;
+      backdrop-filter: blur(12px);
+    }
+
+    #operator-workspace {
+      flex: 1 1 auto;
+      min-height: 0;
+      width: 100%;
+      display: flex;
+      flex-direction: row;
+      overflow: hidden;
+    }
+
+    #stage-preview-pane {
+      flex: 1 1 auto;
+      min-width: 0;
+      min-height: 0;
+      height: 100%;
+      position: relative;
+      display: flex;
+      align-items: stretch;
+      justify-content: stretch;
+      padding: 12px;
+      background: #020612;
+      overflow: hidden;
+    }
+
+    #operator-sidebar {
+      flex: 0 0 390px;
+      width: 390px;
+      max-width: 42vw;
+      height: 100%;
+      display: flex;
+      flex-direction: column;
+      background: rgba(6, 19, 54, 0.92);
+      border-left: 1px solid rgba(216, 184, 99, 0.22);
+      overflow: hidden;
+      transition: width 0.2s ease, flex-basis 0.2s ease;
+      z-index: 30;
+    }
+
+    #operator-sidebar.collapsed {
+      flex: 0 0 0px;
+      width: 0px;
+      border-left: none;
+    }
+
+    @media (max-width: 960px) {
+      #operator-workspace {
+        flex-direction: column;
+      }
+      #stage-preview-pane {
+        flex: 1 1 54%;
+        padding: 8px;
+      }
+      #operator-sidebar {
+        flex: 0 0 46%;
+        width: 100%;
+        max-width: 100%;
+        border-left: none;
+        border-top: 1px solid rgba(216, 184, 99, 0.22);
+      }
+      #operator-sidebar.collapsed {
+        flex: 0 0 0px;
+        height: 0px;
+      }
+    }
+
+    /* =========================================================================
+       3. BROADCAST STAGE (#stage) + COMPLETE FULLSCREEN & STAGE-ONLY FIXES
+       ========================================================================= */
+    #stage {
+      position: relative;
+      width: 100%;
+      height: 100%;
+      max-width: none;
+      max-height: none;
+      aspect-ratio: auto;
+      border-radius: 14px;
+      border: 1px solid rgba(216, 184, 99, 0.28);
+      overflow: hidden;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      container-type: size;
+      container-name: stage;
+      background:
+        radial-gradient(ellipse at 50% 38%, rgba(216, 184, 99, 0.14) 0%, transparent 56%),
+        radial-gradient(ellipse at 50% 100%, rgba(242, 121, 24, 0.12) 0%, transparent 52%),
+        linear-gradient(165deg, var(--bg-surface) 0%, var(--bg-deep) 68%, #020714 100%);
+      box-shadow: 0 24px 60px rgba(0, 0, 0, 0.65);
+    }
+
+    /* Hide Operator Console completely in Stage-Only / Fullscreen / External Mode */
+    body.stage-only-mode #operator-topbar,
+    body.stage-only-mode #operator-sidebar,
+    body.stage-only-mode .operator-only,
+    body.stage-fs-active #operator-topbar,
+    body.stage-fs-active #operator-sidebar,
+    body.stage-fs-active .operator-only {
+      display: none !important;
+    }
+
+    body.stage-only-mode #stage-preview-pane,
+    body.stage-fs-active #stage-preview-pane {
+      padding: 0 !important;
+      margin: 0 !important;
+      width: 100vw !important;
+      height: 100vh !important;
+      height: 100dvh !important;
+    }
+
+    /* Force #stage to true 100vw x 100dvh edge-to-edge in ALL fullscreen states */
+    body.stage-only-mode #stage,
+    body.stage-fs-active #stage,
+    #stage.is-fullscreen,
+    #stage:fullscreen,
+    #stage:-webkit-full-screen,
+    #stage:-moz-full-screen,
+    #stage:-ms-fullscreen,
+    :fullscreen #stage,
+    :-webkit-full-screen #stage,
+    :-moz-full-screen #stage,
+    :-ms-fullscreen #stage {
+      position: fixed !important;
+      inset: 0 !important;
+      top: 0 !important;
+      left: 0 !important;
+      right: 0 !important;
+      bottom: 0 !important;
+      width: 100vw !important;
+      height: 100vh !important;
+      height: 100dvh !important;
+      min-width: 100vw !important;
+      min-height: 100dvh !important;
+      max-width: none !important;
+      max-height: none !important;
+      aspect-ratio: auto !important;
+      border: none !important;
+      border-radius: 0 !important;
+      margin: 0 !important;
+      padding: 0 !important;
+      box-shadow: none !important;
+      z-index: 99999 !important;
+      overflow: hidden !important;
+    }
+
+    /* Auto-hide cursor on idle fullscreen LED / TV display */
+    #stage.cursor-hidden,
+    #stage.cursor-hidden * {
+      cursor: none !important;
+    }
+
+    /* Stage Background Media Layers */
+    #stage-bg-layer {
+      position: absolute;
+      inset: 0;
+      z-index: 1;
+      overflow: hidden;
+      pointer-events: none;
+    }
+
+    .stage-bg-media {
+      position: absolute;
+      inset: -24px;
+      width: calc(100% + 48px);
+      height: calc(100% + 48px);
+      opacity: var(--stage-bg-opacity);
+      filter: blur(var(--stage-bg-blur));
+      transition: opacity 0.85s ease, filter 0.3s ease;
+    }
+
+    .stage-bg-single-img {
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+      object-position: center;
+      display: block;
+    }
+
+    .stage-bg-collage {
+      display: grid;
+      width: 100%;
+      height: 100%;
+      gap: 4px;
+      background: var(--bg-deep);
+    }
+
+    .stage-bg-collage.cols-2 {
+      grid-template-columns: repeat(2, 1fr);
+      grid-auto-rows: 1fr;
+    }
+
+    .stage-bg-collage.cols-3 {
+      grid-template-columns: repeat(3, 1fr);
+      grid-auto-rows: 1fr;
+    }
+
+    .stage-bg-collage img {
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+      display: block;
+    }
+
+    /* Broadcast Readability Vignette */
+    #stage-vignette {
+      position: absolute;
+      inset: 0;
+      z-index: 2;
+      pointer-events: none;
+      background:
+        radial-gradient(circle at 50% 48%, rgba(4, 11, 31, 0.16) 0%, rgba(4, 11, 31, 0.62) 100%),
+        linear-gradient(180deg, rgba(4, 11, 31, 0.45) 0%, transparent 24%, transparent 78%, rgba(4, 11, 31, 0.68) 100%);
+    }
+
+    /* =========================================================================
+       4. TOP SANCTUARY GLASS HEADER
+       ========================================================================= */
+    #stage-header {
+      position: relative;
+      z-index: 10;
+      flex: 0 0 auto;
+      width: 100%;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 16px;
+      padding: clamp(10px, 1.8cqh, 22px) clamp(18px, 3cqw, 48px);
+      background: var(--glass-bg);
+      backdrop-filter: blur(18px) saturate(135%);
+      -webkit-backdrop-filter: blur(18px) saturate(135%);
+      border-bottom: 1px solid var(--glass-border);
+      box-shadow: 0 8px 32px rgba(0, 0, 0, 0.28);
+    }
+
+    .stage-brand-cluster {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      min-width: 0;
+    }
+
+    #stage-header-logo {
+      height: clamp(32px, calc(var(--header-brand-size) * 1.7), 78px);
+      width: auto;
+      max-width: 96px;
+      object-fit: contain;
+      flex-shrink: 0;
+      filter: drop-shadow(0 2px 10px rgba(216, 184, 99, 0.35));
+    }
+
+    #stage-brand-name {
+      font-size: var(--header-brand-size);
+      font-weight: 800;
+      letter-spacing: 0.04em;
+      line-height: 1.15;
+      color: var(--accent-gold);
+      text-shadow: 0 2px 14px rgba(0, 0, 0, 0.55);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    #stage-service-name {
+      font-size: var(--header-service-size);
+      font-weight: 600;
+      letter-spacing: 0.025em;
+      line-height: 1.15;
+      color: var(--text-primary);
+      text-align: right;
+      text-shadow: 0 2px 14px rgba(0, 0, 0, 0.55);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    /* =========================================================================
+       5. CENTER STAGE AREA (ANALOG, DIGITAL, ALTAR TIMER)
+       ========================================================================= */
+    #stage-center {
+      position: relative;
+      z-index: 10;
+      flex: 1 1 auto;
+      min-height: 0;
+      width: 100%;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      padding: clamp(8px, 1.8cqh, 24px) clamp(14px, 2.5cqw, 40px);
+      overflow: hidden;
+    }
+
+    .stage-mode-view {
+      width: 100%;
+      height: 100%;
+      display: none;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: clamp(8px, 1.8cqh, 22px);
+    }
+
+    .stage-mode-view.active {
+      display: flex;
+    }
+
+    /* --- ANALOG CLOCK DIAL --- */
+    .analog-dial-shell {
+      position: relative;
+      width: var(--dial-size);
+      height: var(--dial-size);
+      max-width: 100%;
+      max-height: 100%;
+      border-radius: 50%;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      flex-shrink: 0;
+      box-shadow:
+        0 0 0 2px rgba(216, 184, 99, 0.42),
+        0 0 42px rgba(216, 184, 99, 0.16),
+        inset 0 0 50px rgba(0, 0, 0, 0.65),
+        0 24px 60px rgba(0, 0, 0, 0.6);
+      background: radial-gradient(circle at 50% 42%, rgba(14, 34, 88, 0.92) 0%, rgba(5, 14, 38, 0.96) 72%, rgba(3, 8, 22, 0.99) 100%);
+    }
+
+    .analog-svg-layer {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      display: block;
+    }
+
+    /* Image 1 embedded directly INTO the analog clock face */
+    #analog-face-logo-wrap {
+      position: absolute;
+      inset: 0;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      pointer-events: none;
+      z-index: 2;
+    }
+
+    #analog-face-logo {
+      width: calc(var(--dial-size) * var(--dial-logo-scale));
+      height: calc(var(--dial-size) * var(--dial-logo-scale));
+      object-fit: contain;
+      opacity: var(--dial-logo-opacity);
+      filter: drop-shadow(0 4px 16px rgba(0, 0, 0, 0.55));
+      transition: opacity 0.25s ease;
+    }
+
+    #analog-hands-svg {
+      z-index: 4;
+      pointer-events: none;
+    }
+
+    #analog-date-display {
+      font-size: var(--analog-date-size);
+      font-weight: 600;
+      letter-spacing: 0.06em;
+      color: var(--accent-gold);
+      text-transform: uppercase;
+      text-align: center;
+      text-shadow: 0 2px 16px rgba(0, 0, 0, 0.72);
+      line-height: 1.2;
+      flex-shrink: 0;
+      padding: 4px 16px;
+      border-radius: 999px;
+      background: rgba(4, 11, 31, 0.42);
+      border: 1px solid rgba(216, 184, 99, 0.2);
+    }
+
+    /* --- DIGITAL CLOCK --- */
+    .digital-clock-row {
+      display: flex;
+      align-items: baseline;
+      justify-content: center;
+      gap: clamp(10px, 1.8cqw, 28px);
+      max-width: 100%;
+      flex-wrap: nowrap;
+    }
+
+    #digital-time-digits {
+      font-size: var(--digital-time-size);
+      font-weight: 800;
+      font-variant-numeric: tabular-nums;
+      letter-spacing: -0.02em;
+      line-height: 0.98;
+      color: var(--text-primary);
+      text-shadow:
+        0 6px 32px rgba(0, 0, 0, 0.65),
+        0 0 40px rgba(216, 184, 99, 0.22);
+      white-space: nowrap;
+    }
+
+    #digital-ampm-indicator {
+      font-size: var(--digital-ampm-size);
+      font-weight: 800;
+      letter-spacing: 0.04em;
+      line-height: 1;
+      color: var(--accent-gold);
+      text-shadow: 0 4px 24px rgba(0, 0, 0, 0.65);
+      white-space: nowrap;
+    }
+
+    #digital-date-display {
+      font-size: var(--analog-date-size);
+      font-weight: 600;
+      letter-spacing: 0.07em;
+      color: var(--accent-gold);
+      text-transform: uppercase;
+      text-shadow: 0 2px 14px rgba(0, 0, 0, 0.65);
+      padding: 6px 20px;
+      border-radius: 999px;
+      background: rgba(6, 19, 54, 0.48);
+      border: 1px solid rgba(216, 184, 99, 0.26);
+    }
+
+    /* --- ALTAR TIMER --- */
+    .altar-timer-badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 10px;
+      padding: 8px 24px;
+      border-radius: 999px;
+      background: rgba(242, 121, 24, 0.16);
+      border: 1px solid rgba(242, 121, 24, 0.55);
+      color: var(--accent-gold);
+      font-size: clamp(16px, 2.5cqh, 30px);
+      font-weight: 700;
+      letter-spacing: 0.12em;
+      text-transform: uppercase;
+    }
+
+    #altar-timer-digits {
+      font-size: var(--timer-time-size);
+      font-weight: 900;
+      font-variant-numeric: tabular-nums;
+      letter-spacing: -0.02em;
+      line-height: 1;
+      color: var(--text-primary);
+      text-shadow: 0 8px 36px rgba(0, 0, 0, 0.68);
+      transition: color 0.3s ease;
+    }
+
+    #altar-timer-digits.state-warning {
+      color: var(--accent-gold);
+      text-shadow: 0 0 36px rgba(216, 184, 99, 0.45);
+    }
+
+    #altar-timer-digits.state-critical {
+      color: var(--accent-flame);
+      text-shadow: 0 0 42px rgba(242, 121, 24, 0.65);
+    }
+
+    #altar-timer-digits.state-overtime {
+      color: #EF4444;
+      text-shadow: 0 0 45px rgba(239, 68, 68, 0.7);
+      animation: softPulse 1.1s ease-in-out infinite;
+    }
+
+    .altar-progress-track {
+      width: min(76cqw, 780px);
+      height: clamp(8px, 1.4cqh, 16px);
+      border-radius: 999px;
+      background: rgba(255, 255, 255, 0.12);
+      border: 1px solid rgba(216, 184, 99, 0.28);
+      overflow: hidden;
+    }
+
+    #altar-progress-fill {
+      height: 100%;
+      width: 100%;
+      border-radius: 999px;
+      background: linear-gradient(90deg, var(--accent-gold), var(--accent-flame));
+      transition: width 0.25s linear;
+    }
+
+    #altar-live-clock-pill {
+      font-size: clamp(14px, 2.2cqh, 24px);
+      font-weight: 600;
+      font-variant-numeric: tabular-nums;
+      color: var(--text-secondary);
+      letter-spacing: 0.05em;
+    }
+
+    @keyframes softPulse {
+      0%, 100% { opacity: 1; }
+      50% { opacity: 0.55; }
+    }
+
+    /* =========================================================================
+       6. NEWS-STYLE "UP NEXT" MARQUEE TICKER (DEFAULT 40PX)
+       ========================================================================= */
+    #stage-marquee-bar {
+      position: relative;
+      z-index: 12;
+      flex: 0 0 auto;
+      width: 100%;
+      display: flex;
+      align-items: stretch;
+      background: rgba(4, 11, 31, 0.86);
+      backdrop-filter: blur(18px);
+      -webkit-backdrop-filter: blur(18px);
+      border-top: 2px solid var(--accent-gold);
+      overflow: hidden;
+      min-height: calc(var(--marquee-font-size) * 1.55);
+    }
+
+    #stage-marquee-bar.hidden-bar {
+      display: none !important;
+    }
+
+    .marquee-badge {
+      flex: 0 0 auto;
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      padding: 8px clamp(16px, 2.2cqw, 30px);
+      background: linear-gradient(135deg, var(--accent-flame) 0%, #C85A08 100%);
+      color: #FFFFFF;
+      font-size: clamp(15px, calc(var(--marquee-font-size) * 0.62), 36px);
+      font-weight: 900;
+      letter-spacing: 0.1em;
+      text-transform: uppercase;
+      white-space: nowrap;
+      z-index: 2;
+      box-shadow: 8px 0 24px rgba(0, 0, 0, 0.45);
+    }
+
+    .marquee-badge-dot {
+      width: 10px;
+      height: 10px;
+      border-radius: 50%;
+      background: #FFF3D6;
+      box-shadow: 0 0 12px #FFF3D6;
+      animation: softPulse 1.5s infinite;
+    }
+
+    .marquee-viewport {
+      flex: 1 1 auto;
+      min-width: 0;
+      overflow: hidden;
+      display: flex;
+      align-items: center;
+      position: relative;
+      mask-image: linear-gradient(to right, transparent 0%, #000 3%, #000 97%, transparent 100%);
+      -webkit-mask-image: linear-gradient(to right, transparent 0%, #000 3%, #000 97%, transparent 100%);
+    }
+
+    .marquee-track {
+      display: flex;
+      width: max-content;
+      will-change: transform;
+      animation: marqueeScroll var(--marquee-duration) linear infinite;
+    }
+
+    #stage-marquee-bar.paused .marquee-track {
+      animation-play-state: paused;
+    }
+
+    .marquee-segment {
+      display: flex;
+      align-items: center;
+      white-space: nowrap;
+      padding-right: 0;
+    }
+
+    .marquee-item {
+      display: inline-flex;
+      align-items: center;
+      font-size: var(--marquee-font-size);
+      font-weight: 700;
+      color: var(--text-primary);
+      line-height: 1.2;
+      padding: 6px 0;
+      letter-spacing: 0.01em;
+    }
+
+    .marquee-separator {
+      display: inline-flex;
+      align-items: center;
+      margin: 0 clamp(22px, 3cqw, 44px);
+      color: var(--accent-gold);
+      font-size: calc(var(--marquee-font-size) * 0.75);
+      opacity: 0.9;
+    }
+
+    @keyframes marqueeScroll {
+      0% { transform: translate3d(0, 0, 0); }
+      100% { transform: translate3d(-50%, 0, 0); }
+    }
+
+    /* =========================================================================
+       7. BLACKOUT, SILENT BORDER FLASH ALERT & FULLSCREEN OVERLAY CONTROLS
+       ========================================================================= */
+    #stage-blackout-overlay {
+      position: absolute;
+      inset: 0;
+      z-index: 60;
+      background: #000000;
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity 0.45s ease;
+    }
+
+    #stage.blackout-active #stage-blackout-overlay {
+      opacity: 1;
+      pointer-events: auto;
+    }
+
+    #stage-flash-overlay {
+      position: absolute;
+      inset: 0;
+      z-index: 70;
+      pointer-events: none;
+      opacity: 0;
+      border: 14px solid var(--accent-flame);
+      box-shadow: inset 0 0 65px rgba(242, 121, 24, 0.85), inset 0 0 18px #FFFFFF;
+    }
+
+    #stage.flash-alert-active #stage-flash-overlay {
+      animation: borderFlashPulse 0.72s ease-in-out infinite;
+    }
+
+    @keyframes borderFlashPulse {
+      0%, 100% {
+        opacity: 1;
+        border-color: var(--accent-flame);
+        box-shadow: inset 0 0 75px rgba(242, 121, 24, 0.92), inset 0 0 22px #FFFFFF;
+      }
+      50% {
+        opacity: 0.2;
+        border-color: var(--accent-gold);
+        box-shadow: inset 0 0 30px rgba(216, 184, 99, 0.45);
+      }
+    }
+
+    /* Auto-hiding Fullscreen Hover Control Bar (inside #stage so it works in native & CSS fullscreen) */
+    #fullscreen-hover-bar {
+      position: absolute;
+      top: 16px;
+      right: 16px;
+      z-index: 100;
+      display: none;
+      align-items: center;
+      gap: 8px;
+      padding: 6px 10px;
+      border-radius: 999px;
+      background: rgba(4, 11, 31, 0.84);
+      border: 1px solid rgba(216, 184, 99, 0.45);
+      backdrop-filter: blur(14px);
+      box-shadow: 0 10px 30px rgba(0, 0, 0, 0.55);
+      opacity: 0;
+      transform: translateY(-6px);
+      transition: opacity 0.25s ease, transform 0.25s ease;
+      pointer-events: none;
+    }
+
+    body.stage-only-mode #fullscreen-hover-bar,
+    #stage.is-fullscreen #fullscreen-hover-bar,
+    #stage:fullscreen #fullscreen-hover-bar,
+    #stage:-webkit-full-screen #fullscreen-hover-bar {
+      display: flex;
+    }
+
+    #fullscreen-hover-bar.visible,
+    #fullscreen-hover-bar:hover {
+      opacity: 1;
+      transform: translateY(0);
+      pointer-events: auto;
+    }
+
+    .fs-bar-btn {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 6px 12px;
+      border-radius: 999px;
+      font-size: 12px;
+      font-weight: 700;
+      border: 1px solid rgba(216, 184, 99, 0.35);
+      background: rgba(255, 255, 255, 0.08);
+      color: #F8FAFC;
+      cursor: pointer;
+      transition: background 0.15s ease, border-color 0.15s ease;
+      white-space: nowrap;
+    }
+
+    .fs-bar-btn:hover {
+      background: rgba(216, 184, 99, 0.25);
+      border-color: var(--accent-gold);
+    }
+
+    .fs-bar-btn.danger {
+      background: rgba(239, 68, 68, 0.2);
+      border-color: rgba(239, 68, 68, 0.55);
+    }
+
+    .fs-bar-btn.danger:hover {
+      background: rgba(239, 68, 68, 0.38);
+    }
+
+    /* External Window True Fullscreen Prompt Pill */
+    #external-fs-pill {
+      position: absolute;
+      bottom: 24px;
+      left: 50%;
+      transform: translateX(-50%) translateY(8px);
+      z-index: 105;
+      display: none;
+      align-items: center;
+      gap: 10px;
+      padding: 10px 20px;
+      border-radius: 999px;
+      background: rgba(4, 11, 31, 0.88);
+      border: 1px solid rgba(216, 184, 99, 0.55);
+      color: #F8FAFC;
+      font-size: 13px;
+      font-weight: 600;
+      letter-spacing: 0.02em;
+      backdrop-filter: blur(14px);
+      box-shadow: 0 12px 34px rgba(0, 0, 0, 0.65);
+      cursor: pointer;
+      opacity: 0;
+      transition: opacity 0.35s ease, transform 0.35s ease;
+      pointer-events: none;
+    }
+
+    #external-fs-pill.show {
+      display: inline-flex;
+      opacity: 1;
+      transform: translateX(-50%) translateY(0);
+      pointer-events: auto;
+    }
+
+    /* =========================================================================
+       8. OPERATOR CONSOLE UI COMPONENTS (100% SELF-CONTAINED STYLING)
+       ========================================================================= */
+    .btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+      padding: 7px 12px;
+      border-radius: 10px;
+      font-size: 12.5px;
+      font-weight: 600;
+      border: 1px solid rgba(216, 184, 99, 0.24);
+      background: rgba(255, 255, 255, 0.06);
+      color: #F8FAFC;
+      cursor: pointer;
+      transition: all 0.16s ease;
+      white-space: nowrap;
+    }
+
+    .btn:hover {
+      background: rgba(216, 184, 99, 0.16);
+      border-color: rgba(216, 184, 99, 0.52);
+    }
+
+    .btn:active {
+      transform: scale(0.98);
+    }
+
+    .btn-gold {
+      background: linear-gradient(135deg, #E2C36F 0%, #C6A044 100%);
+      color: #040B1F;
+      border-color: #F3D98B;
+      font-weight: 800;
+    }
+
+    .btn-gold:hover {
+      background: linear-gradient(135deg, #EDD285 0%, #D4AF52 100%);
+      box-shadow: 0 0 18px rgba(216, 184, 99, 0.38);
+    }
+
+    .btn-flame {
+      background: linear-gradient(135deg, #F27918 0%, #C95B06 100%);
+      color: #FFFFFF;
+      border-color: #FF9C4A;
+      font-weight: 700;
+    }
+
+    .btn-flame:hover {
+      filter: brightness(1.08);
+      box-shadow: 0 0 18px rgba(242, 121, 24, 0.42);
+    }
+
+    .btn-danger-active {
+      background: #DC2626 !important;
+      border-color: #FCA5A5 !important;
+      color: #FFFFFF !important;
+      box-shadow: 0 0 18px rgba(220, 38, 38, 0.5);
+    }
+
+    .mode-pill-group {
+      display: inline-flex;
+      padding: 3px;
+      border-radius: 12px;
+      background: rgba(255, 255, 255, 0.05);
+      border: 1px solid rgba(216, 184, 99, 0.22);
+      gap: 3px;
+    }
+
+    .mode-pill {
+      padding: 6px 14px;
+      border-radius: 9px;
+      font-size: 12.5px;
+      font-weight: 700;
+      color: #CBD5E1;
+      background: transparent;
+      border: none;
+      cursor: pointer;
+      transition: all 0.16s ease;
+    }
+
+    .mode-pill:hover {
+      color: #FFFFFF;
+      background: rgba(255, 255, 255, 0.06);
+    }
+
+    .mode-pill.active {
+      background: linear-gradient(135deg, rgba(216, 184, 99, 0.26), rgba(242, 121, 24, 0.22));
+      color: #FDE68A;
+      box-shadow: inset 0 0 0 1px rgba(216, 184, 99, 0.55);
+    }
+
+    .sidebar-tabs {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 4px;
+      padding: 10px 12px;
+      border-bottom: 1px solid rgba(216, 184, 99, 0.18);
+      background: rgba(4, 11, 31, 0.55);
+      flex-shrink: 0;
+    }
+
+    .sidebar-tab {
+      padding: 8px 6px;
+      border-radius: 9px;
+      font-size: 11.5px;
+      font-weight: 700;
+      color: #94A3B8;
+      background: transparent;
+      border: 1px solid transparent;
+      cursor: pointer;
+      transition: all 0.15s ease;
+      text-align: center;
+    }
+
+    .sidebar-tab:hover {
+      color: #F8FAFC;
+      background: rgba(255, 255, 255, 0.05);
+    }
+
+    .sidebar-tab.active {
+      color: var(--accent-gold);
+      background: rgba(216, 184, 99, 0.14);
+      border-color: rgba(216, 184, 99, 0.38);
+    }
+
+    .sidebar-scroll {
+      flex: 1 1 auto;
+      min-height: 0;
+      overflow-y: auto;
+      padding: 14px;
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+    }
+
+    .sidebar-scroll::-webkit-scrollbar {
+      width: 6px;
+    }
+
+    .sidebar-scroll::-webkit-scrollbar-thumb {
+      background: rgba(216, 184, 99, 0.28);
+      border-radius: 999px;
+    }
+
+    .tab-pane {
+      display: none;
+      flex-direction: column;
+      gap: 14px;
+    }
+
+    .tab-pane.active {
+      display: flex;
+    }
+
+    .control-card {
+      background: rgba(4, 11, 31, 0.58);
+      border: 1px solid rgba(216, 184, 99, 0.2);
+      border-radius: 12px;
+      padding: 12px 13px;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+
+    .control-card-title {
+      font-size: 11px;
+      font-weight: 800;
+      letter-spacing: 0.1em;
+      text-transform: uppercase;
+      color: var(--accent-gold);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+    }
+
+    .field-row {
+      display: flex;
+      flex-direction: column;
+      gap: 5px;
+    }
+
+    .field-label {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      font-size: 12px;
+      font-weight: 600;
+      color: #CBD5E1;
+    }
+
+    .field-value {
+      font-variant-numeric: tabular-nums;
+      color: var(--accent-gold);
+      font-weight: 700;
+    }
+
+    .text-input {
+      width: 100%;
+      padding: 8px 10px;
+      border-radius: 9px;
+      background: rgba(255, 255, 255, 0.06);
+      border: 1px solid rgba(216, 184, 99, 0.25);
+      color: #F8FAFC;
+      font-size: 13px;
+      outline: none;
+      transition: border-color 0.15s ease;
+    }
+
+    .text-input:focus {
+      border-color: var(--accent-gold);
+      background: rgba(255, 255, 255, 0.09);
+    }
+
+    input[type="range"] {
+      width: 100%;
+      accent-color: var(--accent-gold);
+      cursor: pointer;
+    }
+
+    .toggle-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      font-size: 12.5px;
+      color: #E2E8F0;
+    }
+
+    .switch {
+      position: relative;
+      width: 40px;
+      height: 22px;
+      flex-shrink: 0;
+    }
+
+    .switch input {
+      opacity: 0;
+      width: 0;
+      height: 0;
+    }
+
+    .switch-slider {
+      position: absolute;
+      inset: 0;
+      border-radius: 999px;
+      background: rgba(255, 255, 255, 0.16);
+      border: 1px solid rgba(255, 255, 255, 0.18);
+      cursor: pointer;
+      transition: 0.2s;
+    }
+
+    .switch-slider::before {
+      content: "";
+      position: absolute;
+      width: 16px;
+      height: 16px;
+      left: 2px;
+      top: 2px;
+      border-radius: 50%;
+      background: #F8FAFC;
+      transition: 0.2s;
+    }
+
+    .switch input:checked + .switch-slider {
+      background: var(--accent-flame);
+      border-color: var(--accent-gold);
+    }
+
+    .switch input:checked + .switch-slider::before {
+      transform: translateX(18px);
+    }
+
+    /* Gallery Thumbnails */
+    .gallery-grid {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 8px;
+    }
+
+    .gallery-thumb {
+      position: relative;
+      aspect-ratio: 16 / 10;
+      border-radius: 8px;
+      overflow: hidden;
+      border: 2px solid transparent;
+      cursor: pointer;
+      background: #020612;
+    }
+
+    .gallery-thumb.active {
+      border-color: var(--accent-gold);
+      box-shadow: 0 0 12px rgba(216, 184, 99, 0.45);
+    }
+
+    .gallery-thumb img {
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+      display: block;
+    }
+
+    .gallery-thumb-del {
+      position: absolute;
+      top: 3px;
+      right: 3px;
+      width: 20px;
+      height: 20px;
+      border-radius: 50%;
+      border: none;
+      background: rgba(0, 0, 0, 0.78);
+      color: #FCA5A5;
+      font-size: 12px;
+      font-weight: 800;
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+
+    /* Theme Presets */
+    .preset-grid {
+      display: grid;
+      grid-template-columns: repeat(2, 1fr);
+      gap: 7px;
+    }
+
+    .preset-btn {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      padding: 7px 9px;
+      border-radius: 9px;
+      border: 1px solid rgba(216, 184, 99, 0.22);
+      background: rgba(255, 255, 255, 0.04);
+      color: #E2E8F0;
+      font-size: 11.5px;
+      font-weight: 600;
+      cursor: pointer;
+      text-align: left;
+    }
+
+    .preset-btn:hover {
+      border-color: var(--accent-gold);
+      background: rgba(216, 184, 99, 0.12);
+    }
+
+    .preset-swatches {
+      display: flex;
+      flex-shrink: 0;
+    }
+
+    .preset-swatches span {
+      width: 11px;
+      height: 11px;
+      border-radius: 50%;
+      border: 1px solid rgba(255, 255, 255, 0.35);
+      margin-left: -3px;
+    }
+
+    .preset-swatches span:first-child {
+      margin-left: 0;
+    }
+
+    /* Toast Notification */
+    #toast-container {
+      position: fixed;
+      bottom: 20px;
+      left: 20px;
+      z-index: 100020;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      pointer-events: none;
+    }
+
+    .toast-item {
+      padding: 10px 16px;
+      border-radius: 10px;
+      background: rgba(6, 19, 54, 0.96);
+      border: 1px solid rgba(216, 184, 99, 0.55);
+      color: #F8FAFC;
+      font-size: 13px;
+      font-weight: 600;
+      box-shadow: 0 12px 30px rgba(0, 0, 0, 0.6);
+      animation: toastIn 0.22s ease;
+    }
+
+    @keyframes toastIn {
+      from { opacity: 0; transform: translateY(8px); }
+      to { opacity: 1; transform: translateY(0); }
+    }
+
+    /* Preview Helper Badge on Stage (Operator Mode Only) */
+    #preview-stage-badge {
+      position: absolute;
+      bottom: 10px;
+      right: 12px;
+      z-index: 25;
+      padding: 4px 10px;
+      border-radius: 999px;
+      font-size: 11px;
+      font-weight: 700;
+      color: rgba(248, 250, 252, 0.78);
+      background: rgba(4, 11, 31, 0.72);
+      border: 1px solid rgba(216, 184, 99, 0.28);
+      pointer-events: none;
+    }
+
+    body.stage-only-mode #preview-stage-badge,
+    #stage.is-fullscreen #preview-stage-badge,
+    #stage:fullscreen #preview-stage-badge {
+      display: none !important;
+    }
+
+    /* Compact responsive adjustments for Topbar */
+    @media (max-width: 1080px) {
+      .hide-md { display: none !important; }
+    }
+
+    /* Install / Offline Download Modal */
+    #install-modal-backdrop {
+      position: fixed;
+      inset: 0;
+      z-index: 100010;
+      display: none;
+      align-items: center;
+      justify-content: center;
+      padding: 16px;
+      background: rgba(2, 6, 18, 0.78);
+      backdrop-filter: blur(10px);
+      -webkit-backdrop-filter: blur(10px);
+    }
+
+    #install-modal-backdrop.open {
+      display: flex;
+    }
+
+    #install-modal-card {
+      width: 100%;
+      max-width: 520px;
+      background: linear-gradient(165deg, var(--bg-surface) 0%, var(--bg-deep) 100%);
+      border: 1px solid rgba(216, 184, 99, 0.45);
+      border-radius: 16px;
+      padding: 20px;
+      box-shadow: 0 24px 64px rgba(0, 0, 0, 0.72);
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+    }
+
+    .installed-badge {
+      display: none;
+      align-items: center;
+      gap: 5px;
+      padding: 4px 10px;
+      border-radius: 999px;
+      background: rgba(16, 185, 129, 0.16);
+      border: 1px solid rgba(52, 211, 153, 0.48);
+      color: #6EE7B7;
+      font-size: 11px;
+      font-weight: 700;
+      white-space: nowrap;
+    }
+
+    .installed-badge.visible {
+      display: inline-flex;
+    }
+  </style>
+</head>
+<body>
+  <div id="app-root">
+    <!-- =======================================================================
+         OPERATOR CONSOLE TOP BAR
+         ======================================================================= -->
+    <header id="operator-topbar" class="operator-only">
+      <div style="display:flex; align-items:center; gap:10px; min-width:0;">
+        <img id="topbar-app-icon" alt="GGPIC Clock Icon" style="width:32px; height:32px; border-radius:8px; object-fit:cover; border:1px solid rgba(216,184,99,0.45);" />
+        <div style="display:flex; flex-direction:column; line-height:1.15;">
+          <span style="font-size:14px; font-weight:800; color:#F8FAFC; letter-spacing:0.03em;">GGPIC Clock</span>
+          <span id="sync-status-label" style="font-size:10.5px; color:#D8B863; font-weight:600;">Offline Broadcast Ready</span>
+        </div>
+      </div>
+
+      <!-- Mode Switcher -->
+      <div class="mode-pill-group" role="tablist" aria-label="Clock Modes">
+        <button class="mode-pill active" data-mode="analog" id="btn-mode-analog">Analog</button>
+        <button class="mode-pill" data-mode="digital" id="btn-mode-digital">Digital</button>
+      </div>
+
+      <!-- Broadcast Quick Actions -->
+      <div style="display:flex; align-items:center; gap:8px;">
+        <span id="installed-status-badge" class="installed-badge">✓ Installed Offline App</span>
+        <button class="btn" id="btn-topbar-install" title="Install GGPIC Clock directly from Chrome or Download Offline App">
+          <span>⬇</span><span class="hide-md">Install App</span>
+        </button>
+        <button class="btn" id="btn-flash-alert" title="Silent Border Flash Alert (Shortcut: A)">
+          <span>⚡</span><span class="hide-md">Flash [A]</span>
+        </button>
+        <button class="btn" id="btn-blackout" title="Stage Blackout (Shortcut: B)">
+          <span>⬛</span><span class="hide-md">Blackout [B]</span>
+        </button>
+        <button class="btn btn-flame" id="btn-quick-extend" title="Extend Stage to External TV / LED Screen">
+          <span>📺</span><span class="hide-md">Extend TV/LED</span>
+        </button>
+        <button class="btn btn-gold" id="btn-enter-fullscreen" title="Fullscreen Stage (Shortcut: F)">
+          <span>⛶</span><span>Fullscreen [F]</span>
+        </button>
+        <button class="btn" id="btn-toggle-sidebar" title="Toggle Operator Panel">☰</button>
+      </div>
+    </header>
+
+    <!-- =======================================================================
+         OPERATOR WORKSPACE (STAGE PREVIEW + INSPECTOR SIDEBAR)
+         ======================================================================= -->
+    <div id="operator-workspace">
+      <main id="stage-preview-pane">
+        <!-- ===================================================================
+             BROADCAST STAGE (#stage) — SCALES CLEANLY TO 100vw x 100dvh
+             =================================================================== -->
+        <section id="stage" aria-label="Broadcast Stage Display">
+          <!-- Background Photo Layer (Single / Slideshow / Collage) -->
+          <div id="stage-bg-layer"></div>
+          <div id="stage-vignette"></div>
+
+          <!-- Top Sanctuary Glass Header (Image 1 close to "Champions Assembly" at 25px, Service Name at 25px) -->
+          <div id="stage-header">
+            <div class="stage-brand-cluster">
+              <img id="stage-header-logo" alt="Champions Assembly Logo" />
+              <div id="stage-brand-name">Champions Assembly</div>
+            </div>
+            <div id="stage-service-name">Sunday Celebration Service</div>
+          </div>
+
+          <!-- Center Stage Area -->
+          <div id="stage-center">
+            <!-- MODE 1: ANALOG CLOCK -->
+            <div class="stage-mode-view active" id="view-analog">
+              <div class="analog-dial-shell" id="analog-dial-shell">
+                <!-- Layer 1: Dial Bezel, Ticks, and Numerals -->
+                <svg class="analog-svg-layer" id="analog-face-svg" viewBox="0 0 600 600" aria-hidden="true"></svg>
+
+                <!-- Layer 2: Image 1 Logo Embedded Directly INTO the Analog Clock Face -->
+                <div id="analog-face-logo-wrap">
+                  <img id="analog-face-logo" alt="Champions Assembly Dial Emblem" />
+                </div>
+
+                <!-- Layer 3: Sweeping Hands & Center Cap -->
+                <svg class="analog-svg-layer" id="analog-hands-svg" viewBox="0 0 600 600" aria-hidden="true">
+                  <defs>
+                    <filter id="handShadow" x="-25%" y="-25%" width="150%" height="150%">
+                      <feDropShadow dx="0" dy="4" stdDeviation="4" flood-color="#000000" flood-opacity="0.65" />
+                    </filter>
+                    <linearGradient id="goldHandGrad" x1="0%" y1="0%" x2="100%" y2="0%">
+                      <stop offset="0%" stop-color="#FFF2C2" />
+                      <stop offset="50%" stop-color="#D8B863" />
+                      <stop offset="100%" stop-color="#9E7B2C" />
+                    </linearGradient>
+                  </defs>
+                  <!-- Hour Hand -->
+                  <g id="hand-hour" filter="url(#handShadow)">
+                    <polygon points="292,326 308,326 305,152 300,136 295,152" fill="url(#goldHandGrad)" />
+                  </g>
+                  <!-- Minute Hand -->
+                  <g id="hand-minute" filter="url(#handShadow)">
+                    <polygon points="294,332 306,332 303.5,96 300,80 296.5,96" fill="#F8FAFC" />
+                    <line x1="300" y1="295" x2="300" y2="108" stroke="#D8B863" stroke-width="2.5" stroke-linecap="round" />
+                  </g>
+                  <!-- Flame Orange Sweeping Second Hand -->
+                  <g id="hand-second" filter="url(#handShadow)">
+                    <line x1="300" y1="364" x2="300" y2="66" stroke="#F27918" stroke-width="4.2" stroke-linecap="round" />
+                    <circle cx="300" cy="346" r="8" fill="#F27918" />
+                  </g>
+                  <!-- Ornate Sanctuary Center Hub -->
+                  <circle cx="300" cy="300" r="17" fill="#061336" stroke="#D8B863" stroke-width="4" />
+                  <circle cx="300" cy="300" r="7" fill="#F27918" />
+                </svg>
+              </div>
+              <!-- Full Date Directly Beneath Analog Clock at 25px -->
+              <div id="analog-date-display">Sunday, December 6, 2026</div>
+            </div>
+
+            <!-- MODE 2: DIGITAL CLOCK -->
+            <div class="stage-mode-view" id="view-digital">
+              <div class="digital-clock-row">
+                <div id="digital-time-digits">07:46:00</div>
+                <div id="digital-ampm-indicator">AM</div>
+              </div>
+              <div id="digital-date-display">Sunday, December 6, 2026</div>
+            </div>
+          </div>
+
+          <!-- Moving News-Like "UP NEXT" Marquee Ticker (Default 40px) -->
+          <div id="stage-marquee-bar">
+            <div class="marquee-badge">
+              <span class="marquee-badge-dot"></span>
+              <span>UP NEXT</span>
+            </div>
+            <div class="marquee-viewport">
+              <div class="marquee-track" id="marquee-track"></div>
+            </div>
+          </div>
+
+          <!-- Silent Border Flash Alert & Blackout Overlays -->
+          <div id="stage-blackout-overlay"></div>
+          <div id="stage-flash-overlay"></div>
+
+          <!-- Operator Preview Hint -->
+          <div id="preview-stage-badge">Double-click stage or press F for Fullscreen</div>
+
+          <!-- Auto-Hiding Top-Right Hover Bar (Fullscreen & Preview-Iframe Fallback) -->
+          <div id="fullscreen-hover-bar" aria-label="Fullscreen Controls">
+            <span id="fs-mode-status" style="font-size:11px; color:#D8B863; font-weight:700; padding:0 6px;">Stage Fullscreen</span>
+            <button class="fs-bar-btn" id="btn-fs-native" title="Request True OS Fullscreen (or press F11)">
+              ⛶ True OS Fullscreen [F11]
+            </button>
+            <button class="fs-bar-btn danger" id="btn-fs-exit" title="Exit Fullscreen (Esc)">
+              ✕ Exit Fullscreen [Esc]
+            </button>
+          </div>
+
+          <!-- Sleek Auto-Hiding Pill for Newly Opened Extended TV/LED Popup Window -->
+          <button id="external-fs-pill" type="button">
+            <span>⛶</span>
+            <span>Click anywhere / Double-click for True Fullscreen</span>
+          </button>
+        </section>
+      </main>
+
+      <!-- =====================================================================
+           OPERATOR CONTROL SIDEBAR
+           ===================================================================== -->
+      <aside id="operator-sidebar" class="operator-only">
+        <div class="sidebar-tabs" role="tablist">
+          <button class="sidebar-tab active" data-tab="tab-clock">Stage</button>
+          <button class="sidebar-tab" data-tab="tab-ticker">Up Next</button>
+          <button class="sidebar-tab" data-tab="tab-media">Media</button>
+          <button class="sidebar-tab" data-tab="tab-displays">Displays</button>
+        </div>
+
+        <div class="sidebar-scroll">
+          <!-- ==================== TAB 1: STAGE & CLOCK ==================== -->
+          <div class="tab-pane active" id="tab-clock">
+            <div class="control-card">
+              <div class="control-card-title">
+                <span>Sanctuary Header</span>
+                <button class="btn" style="padding:3px 8px; font-size:10.5px;" id="btn-reset-header-sizes">Reset 25px</button>
+              </div>
+              <div class="field-row">
+                <label class="field-label" for="input-service-name">Service Name (Right Header)</label>
+                <input type="text" id="input-service-name" class="text-input" value="Sunday Celebration Service" />
+              </div>
+              <div class="field-row">
+                <div class="field-label">
+                  <span>"Champions Assembly" Size</span>
+                  <span class="field-value" id="val-brand-size">25px</span>
+                </div>
+                <input type="range" id="range-brand-size" min="16" max="54" value="25" />
+              </div>
+              <div class="field-row">
+                <div class="field-label">
+                  <span>Service Name Size</span>
+                  <span class="field-value" id="val-service-size">25px</span>
+                </div>
+                <input type="range" id="range-service-size" min="16" max="54" value="25" />
+              </div>
+            </div>
+
+            <!-- Analog Clock Settings -->
+            <div class="control-card">
+              <div class="control-card-title">
+                <span>Analog Clock Controls</span>
+                <button class="btn" style="padding:3px 8px; font-size:10.5px;" id="btn-reset-analog-defaults">Defaults</button>
+              </div>
+              <div class="field-row">
+                <div class="field-label">
+                  <span>Analog Numeral Font Size</span>
+                  <span class="field-value" id="val-analog-font">200</span>
+                </div>
+                <input type="range" id="range-analog-font" min="100" max="300" step="5" value="200" />
+              </div>
+              <div class="field-row">
+                <div class="field-label">
+                  <span>Full Date Font Size</span>
+                  <span class="field-value" id="val-analog-date-size">25px</span>
+                </div>
+                <input type="range" id="range-analog-date-size" min="14" max="52" value="25" />
+              </div>
+              <div class="field-row">
+                <div class="field-label">
+                  <span>Dial Face Logo Opacity (Image 1)</span>
+                  <span class="field-value" id="val-dial-logo-opacity">32%</span>
+                </div>
+                <input type="range" id="range-dial-logo-opacity" min="0" max="100" value="32" />
+              </div>
+              <div class="toggle-row">
+                <span>Smooth Sweeping Second Hand</span>
+                <label class="switch">
+                  <input type="checkbox" id="chk-smooth-sweep" checked />
+                  <span class="switch-slider"></span>
+                </label>
+              </div>
+              <div class="toggle-row">
+                <span>Roman Numerals (XII / III / VI / IX)</span>
+                <label class="switch">
+                  <input type="checkbox" id="chk-roman-numerals" />
+                  <span class="switch-slider"></span>
+                </label>
+              </div>
+            </div>
+
+            <!-- Digital Clock Settings -->
+            <div class="control-card">
+              <div class="control-card-title">
+                <span>Digital Clock Controls</span>
+                <button class="btn" style="padding:3px 8px; font-size:10.5px;" id="btn-reset-ampm">AM/PM 100px</button>
+              </div>
+              <div class="field-row">
+                <div class="field-label">
+                  <span>AM / PM Indicator Size</span>
+                  <span class="field-value" id="val-ampm-size">100px</span>
+                </div>
+                <input type="range" id="range-ampm-size" min="24" max="180" value="100" />
+              </div>
+              <div class="toggle-row">
+                <span>Show Seconds (:SS)</span>
+                <label class="switch">
+                  <input type="checkbox" id="chk-show-seconds" checked />
+                  <span class="switch-slider"></span>
+                </label>
+              </div>
+              <div class="toggle-row">
+                <span>24-Hour Format</span>
+                <label class="switch">
+                  <input type="checkbox" id="chk-24h-format" />
+                  <span class="switch-slider"></span>
+                </label>
+              </div>
+            </div>
+          </div>
+
+          <!-- ==================== TAB 2: UP NEXT MARQUEE ==================== -->
+          <div class="tab-pane" id="tab-ticker">
+            <div class="control-card">
+              <div class="control-card-title">
+                <span>UP NEXT Marquee Ticker</span>
+                <button class="btn" style="padding:3px 8px; font-size:10.5px;" id="btn-reset-marquee-size">40px</button>
+              </div>
+              <div class="toggle-row">
+                <span>Show UP NEXT Ticker</span>
+                <label class="switch">
+                  <input type="checkbox" id="chk-marquee-visible" checked />
+                  <span class="switch-slider"></span>
+                </label>
+              </div>
+              <div class="toggle-row">
+                <span>Pause Ticker Motion</span>
+                <label class="switch">
+                  <input type="checkbox" id="chk-marquee-paused" />
+                  <span class="switch-slider"></span>
+                </label>
+              </div>
+              <div class="field-row">
+                <div class="field-label">
+                  <span>Ticker Font Size</span>
+                  <span class="field-value" id="val-marquee-size">40px</span>
+                </div>
+                <input type="range" id="range-marquee-size" min="20" max="80" value="40" />
+              </div>
+              <div class="field-row">
+                <div class="field-label">
+                  <span>Scroll Speed (Lower = Faster)</span>
+                  <span class="field-value" id="val-marquee-speed">28s</span>
+                </div>
+                <input type="range" id="range-marquee-speed" min="10" max="70" value="28" />
+              </div>
+            </div>
+
+            <div class="control-card">
+              <div class="control-card-title">Quick-Add UP NEXT Item</div>
+              <div style="display:flex; gap:6px;">
+                <input type="text" id="input-new-marquee" class="text-input" placeholder="e.g. Praise & Worship Ministration..." />
+                <button class="btn btn-gold" id="btn-add-marquee">Add</button>
+              </div>
+              <div id="marquee-items-list" style="display:flex; flex-direction:column; gap:7px; margin-top:4px;"></div>
+            </div>
+          </div>
+
+          <!-- ==================== TAB 3: MEDIA, LOGOS, PWA & THEME ==================== -->
+          <div class="tab-pane" id="tab-media">
+            <!-- Image 1 & Image 2 Branding -->
+            <div class="control-card">
+              <div class="control-card-title">Branding Logos (Offline IndexedDB)</div>
+
+              <!-- Image 1 -->
+              <div style="display:flex; align-items:center; gap:10px; padding:8px; border-radius:10px; background:rgba(255,255,255,0.04);">
+                <img id="preview-img1" alt="Image 1 Preview" style="width:46px; height:46px; object-fit:contain; border-radius:8px; background:rgba(0,0,0,0.35); padding:4px;" />
+                <div style="flex:1; min-width:0;">
+                  <div style="font-size:12px; font-weight:700; color:#F8FAFC;">Image 1 — Stage & Dial Logo</div>
+                  <div style="font-size:10.5px; color:#94A3B8;">Header next to Champions Assembly + inside Clock Face</div>
+                </div>
+              </div>
+              <div style="display:flex; gap:6px; flex-wrap:wrap;">
+                <label class="btn" style="flex:1; cursor:pointer;">
+                  Upload Image 1
+                  <input type="file" id="file-upload-img1" accept="image/*" style="display:none;" />
+                </label>
+                <button class="btn btn-flame" id="btn-auto-match-colors" title="Extract Champions palette from Image 1">Auto-Match Colors</button>
+                <button class="btn" id="btn-reset-img1" title="Restore Default Crest">Reset</button>
+              </div>
+
+              <!-- Image 2 -->
+              <div style="display:flex; align-items:center; gap:10px; padding:8px; border-radius:10px; background:rgba(255,255,255,0.04); margin-top:4px;">
+                <img id="preview-img2" alt="Image 2 Preview" style="width:46px; height:46px; object-fit:cover; border-radius:10px; background:rgba(0,0,0,0.35);" />
+                <div style="flex:1; min-width:0;">
+                  <div style="font-size:12px; font-weight:700; color:#F8FAFC;">Image 2 — Chrome Desktop App Icon</div>
+                  <div style="font-size:10.5px; color:#94A3B8;">Packaged into 512×512 & 192×192 PNG PWA Manifest</div>
+                </div>
+              </div>
+              <div style="display:flex; gap:6px; flex-wrap:wrap;">
+                <label class="btn" style="flex:1; cursor:pointer;">
+                  Upload Image 2
+                  <input type="file" id="file-upload-img2" accept="image/*" style="display:none;" />
+                </label>
+                <button class="btn btn-gold" id="btn-download-icon-512">Download 512px PNG</button>
+                <button class="btn" id="btn-reset-img2" title="Restore Default Clock Icon">Reset</button>
+              </div>
+            </div>
+
+            <!-- Theme Presets & Colors -->
+            <div class="control-card">
+              <div class="control-card-title">Champions Assembly Theme</div>
+              <div class="preset-grid" id="theme-presets-grid"></div>
+              <div style="display:grid; grid-template-columns:repeat(4, 1fr); gap:6px; margin-top:4px;">
+                <label style="display:flex; flex-direction:column; align-items:center; gap:3px; font-size:10.5px; color:#CBD5E1;">
+                  <span>Deep</span>
+                  <input type="color" id="color-bg-deep" value="#040B1F" style="width:100%; height:28px; border:none; border-radius:6px; cursor:pointer;" />
+                </label>
+                <label style="display:flex; flex-direction:column; align-items:center; gap:3px; font-size:10.5px; color:#CBD5E1;">
+                  <span>Surface</span>
+                  <input type="color" id="color-bg-surface" value="#061336" style="width:100%; height:28px; border:none; border-radius:6px; cursor:pointer;" />
+                </label>
+                <label style="display:flex; flex-direction:column; align-items:center; gap:3px; font-size:10.5px; color:#CBD5E1;">
+                  <span>Gold</span>
+                  <input type="color" id="color-accent-gold" value="#D8B863" style="width:100%; height:28px; border:none; border-radius:6px; cursor:pointer;" />
+                </label>
+                <label style="display:flex; flex-direction:column; align-items:center; gap:3px; font-size:10.5px; color:#CBD5E1;">
+                  <span>Flame</span>
+                  <input type="color" id="color-accent-flame" value="#F27918" style="width:100%; height:28px; border:none; border-radius:6px; cursor:pointer;" />
+                </label>
+              </div>
+            </div>
+
+            <!-- Stage Background Gallery -->
+            <div class="control-card">
+              <div class="control-card-title">
+                <span>Stage Background Gallery</span>
+                <button class="btn" style="padding:3px 8px; font-size:10.5px;" id="btn-clear-gallery">Clear</button>
+              </div>
+              <label class="btn btn-gold" style="width:100%; cursor:pointer;">
+                + Upload Photos from PC Gallery
+                <input type="file" id="file-upload-gallery" accept="image/*" multiple style="display:none;" />
+              </label>
+              <div style="display:grid; grid-template-columns:repeat(3, 1fr); gap:6px;">
+                <button class="btn bg-mode-btn" data-bgmode="single">Single</button>
+                <button class="btn bg-mode-btn" data-bgmode="slideshow">Slideshow</button>
+                <button class="btn bg-mode-btn" data-bgmode="collage">Collage</button>
+              </div>
+              <div class="field-row">
+                <div class="field-label">
+                  <span>Photo Opacity</span>
+                  <span class="field-value" id="val-bg-opacity">45%</span>
+                </div>
+                <input type="range" id="range-bg-opacity" min="0" max="100" value="45" />
+              </div>
+              <div class="field-row">
+                <div class="field-label">
+                  <span>Photo Blur</span>
+                  <span class="field-value" id="val-bg-blur">0px</span>
+                </div>
+                <input type="range" id="range-bg-blur" min="0" max="24" value="0" />
+              </div>
+              <div class="field-row">
+                <div class="field-label">
+                  <span>Slideshow Interval</span>
+                  <span class="field-value" id="val-slideshow-sec">8s</span>
+                </div>
+                <input type="range" id="range-slideshow-sec" min="3" max="30" value="8" />
+              </div>
+              <div id="gallery-thumbs-container" class="gallery-grid"></div>
+            </div>
+          </div>
+
+          <!-- ==================== TAB 4: EXTERNAL DISPLAYS & ALERTS ==================== -->
+          <div class="tab-pane" id="tab-displays">
+            <div class="control-card">
+              <div class="control-card-title">Extend to TV / LED Wall (Holyrics Style)</div>
+              <p style="font-size:11.5px; color:#CBD5E1; margin:0; line-height:1.45;">
+                Detect connected HDMI projectors or LED controllers via Chrome Window Management API, or open a synchronized popup window and drag it to your second display.
+              </p>
+              <button class="btn" id="btn-detect-screens">🔍 Detect Connected Screens</button>
+              <div id="detected-screens-list" style="display:flex; flex-direction:column; gap:6px;"></div>
+              <div style="display:grid; grid-template-columns:1fr 1fr; gap:8px;">
+                <button class="btn btn-flame" id="btn-open-stage-window">📺 Open Stage Window</button>
+                <button class="btn" id="btn-copy-stage-url">📋 Copy Stage URL</button>
+              </div>
+            </div>
+
+            <div class="control-card">
+              <div class="control-card-title">Live Stage Alerts</div>
+              <div style="display:grid; grid-template-columns:1fr 1fr; gap:8px;">
+                <button class="btn btn-flame" id="btn-panel-flash">⚡ Silent Border Flash</button>
+                <button class="btn" id="btn-panel-blackout">⬛ Toggle Blackout</button>
+              </div>
+              <div class="field-row">
+                <div class="field-label">
+                  <span>Auto-Stop Flash Duration</span>
+                  <span class="field-value" id="val-flash-duration">6s</span>
+                </div>
+                <input type="range" id="range-flash-duration" min="0" max="20" value="6" />
+                <span style="font-size:10.5px; color:#94A3B8;">Set to 0s for continuous manual toggle.</span>
+              </div>
+            </div>
+
+            <div class="control-card">
+              <div class="control-card-title">Chrome Desktop PWA & Shortcuts</div>
+              <div style="font-size:11.5px; color:#CBD5E1; display:flex; flex-direction:column; gap:5px;">
+                <div><strong style="color:#D8B863;">F</strong> — Toggle Fullscreen Stage</div>
+                <div><strong style="color:#D8B863;">Esc</strong> — Exit Fullscreen Stage</div>
+                <div><strong style="color:#D8B863;">B</strong> — Toggle Blackout</div>
+                <div><strong style="color:#D8B863;">A</strong> — Trigger Silent Border Flash</div>
+              </div>
+              <button class="btn btn-gold" id="btn-install-pwa" style="margin-top:4px;">⬇ Install / Download Offline App</button>
+            </div>
+          </div>
+        </div>
+      </aside>
+    </div>
+  </div>
+
+  <!-- Install / Download Offline App Modal -->
+  <div id="install-modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="install-modal-title">
+    <div id="install-modal-card">
+      <div style="display:flex; align-items:center; justify-content:space-between; gap:12px;">
+        <div style="display:flex; align-items:center; gap:12px;">
+          <img id="modal-app-icon-preview" alt="GGPIC Clock App Icon" style="width:48px; height:48px; border-radius:12px; object-fit:cover; border:1px solid rgba(216,184,99,0.5);" />
+          <div>
+            <div id="install-modal-title" style="font-size:16px; font-weight:800; color:#F8FAFC;">Install GGPIC Clock</div>
+            <div style="font-size:12px; color:#D8B863; font-weight:600;">100% Offline Desktop Software for Chrome</div>
+          </div>
+        </div>
+        <button class="btn" id="btn-close-install-modal" style="padding:5px 10px;" aria-label="Close">✕</button>
+      </div>
+
+      <div class="control-card" style="gap:8px;">
+        <div class="control-card-title">1. Direct Chrome Desktop Install</div>
+        <button class="btn btn-gold" id="btn-modal-chrome-install" style="width:100%; padding:10px 14px; font-size:13px;">
+          ⬇ Install Directly in Chrome
+        </button>
+        <div id="modal-chrome-guide" style="font-size:11.5px; color:#CBD5E1; line-height:1.45;">
+          If the direct prompt is unavailable in this frame, click Chrome's <strong>Install icon</strong> in the address bar or open <strong>Chrome Menu (⋮) → Cast, save, and share → Install page as app…</strong>
+        </div>
+      </div>
+
+      <div class="control-card" style="gap:8px;">
+        <div class="control-card-title">2. Download Standalone Offline App</div>
+        <button class="btn btn-flame" id="btn-download-standalone-html" style="width:100%; padding:10px 14px; font-size:13px;">
+          💾 Download GGPIC-Clock.html (With Active Logo & Icon Baked In)
+        </button>
+        <div style="display:grid; grid-template-columns:repeat(3, 1fr); gap:6px;">
+          <button class="btn" id="btn-modal-dl-icon" style="font-size:11.5px;">🖼 icon-512.png</button>
+          <button class="btn" id="btn-modal-dl-manifest" style="font-size:11.5px;">📄 manifest</button>
+          <button class="btn" id="btn-modal-dl-sw" style="font-size:11.5px;">⚙ sw.js</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Toast Feedback Container (Never uses alert/confirm) -->
+  <div id="toast-container"></div>
+
+  <script>
+    (() => {
+      'use strict';
+
+      /* =========================================================================
+         1. CONTEXT DETECTION, DEFAULT EMBLEMS (IMAGE 1 & IMAGE 2) & STATE
+         ========================================================================= */
+      const urlParams = new URLSearchParams(window.location.search);
+      const IS_EXTERNAL_STAGE =
+        urlParams.get('mode') === 'stage' || window.location.hash.toLowerCase() === '#stage';
+
+      function svgToDataUri(svgStr) {
+        return 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(svgStr.trim());
+      }
+
+      // Image 1 Default: GGPIC Globe, Golden Torch, Flame & GGPIC Ribbon Emblem
+      const DEFAULT_IMG1 = svgToDataUri(`
+        <svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 512 512">
+          <defs>
+            <linearGradient id="gBlue" x1="0" y1="0" x2="1" y2="1">
+              <stop offset="0%" stop-color="#0E56E8"/>
+              <stop offset="100%" stop-color="#061D6E"/>
+            </linearGradient>
+            <linearGradient id="gOrange" x1="0" y1="0" x2="1" y2="1">
+              <stop offset="0%" stop-color="#FF9A1F"/>
+              <stop offset="100%" stop-color="#E65100"/>
+            </linearGradient>
+            <linearGradient id="gGold" x1="0" y1="0" x2="1" y2="0">
+              <stop offset="0%" stop-color="#B88318"/>
+              <stop offset="28%" stop-color="#FCE483"/>
+              <stop offset="52%" stop-color="#FFF5C3"/>
+              <stop offset="76%" stop-color="#D9A32A"/>
+              <stop offset="100%" stop-color="#8A5E08"/>
+            </linearGradient>
+            <linearGradient id="gFlame" x1="0" y1="1" x2="1" y2="0">
+              <stop offset="0%" stop-color="#D91E05"/>
+              <stop offset="48%" stop-color="#FF6D00"/>
+              <stop offset="100%" stop-color="#FFE600"/>
+            </linearGradient>
+            <linearGradient id="gRibbon" x1="0" y1="0" x2="1" y2="1">
+              <stop offset="0%" stop-color="#E5B237"/>
+              <stop offset="45%" stop-color="#FFF099"/>
+              <stop offset="100%" stop-color="#B98212"/>
+            </linearGradient>
+          </defs>
+          <!-- Globe -->
+          <g>
+            <circle cx="256" cy="272" r="168" fill="url(#gBlue)" stroke="#7A560A" stroke-width="6"/>
+            <path d="M108,214 C145,168 188,162 214,194 C228,212 204,254 222,292 C238,325 274,324 302,300 C338,270 398,278 418,320 A168,168 0 0,1 89,296 C88,266 94,234 108,214 Z" fill="url(#gOrange)"/>
+            <!-- Latitude / Longitude Grid -->
+            <g fill="none" stroke="#FFFFFF" stroke-width="4.5" stroke-opacity="0.92">
+              <ellipse cx="256" cy="272" rx="164" ry="62"/>
+              <ellipse cx="256" cy="272" rx="164" ry="122"/>
+              <ellipse cx="256" cy="272" rx="76" ry="164"/>
+              <line x1="90" y1="272" x2="422" y2="272"/>
+            </g>
+            <circle cx="256" cy="272" r="168" fill="none" stroke="#D8B863" stroke-width="5"/>
+          </g>
+          <!-- Flame -->
+          <path d="M214,126 C232,68 308,34 374,10 C350,42 336,64 352,66 C378,68 410,48 430,42 C406,72 374,90 356,96 C384,104 414,106 436,102 C398,126 352,130 302,130 Z" fill="url(#gFlame)" stroke="#8A4200" stroke-width="4.5" stroke-linejoin="round"/>
+          <!-- Golden Torch -->
+          <g stroke="#6E4A06" stroke-width="4">
+            <path d="M210,154 L302,154 L284,404 L228,404 Z" fill="url(#gGold)"/>
+            <rect x="196" y="124" width="120" height="18" rx="9" fill="url(#gGold)"/>
+            <rect x="202" y="140" width="108" height="16" rx="8" fill="url(#gGold)"/>
+          </g>
+          <!-- Curved Golden Ribbon Banner -->
+          <g>
+            <path d="M36,342 L144,342 L124,418 L32,424 L68,384 Z" fill="url(#gRibbon)" stroke="#6E4A06" stroke-width="4.5" stroke-linejoin="round"/>
+            <path d="M476,342 L368,342 L388,418 L480,424 L444,384 Z" fill="url(#gRibbon)" stroke="#6E4A06" stroke-width="4.5" stroke-linejoin="round"/>
+            <path d="M108,366 Q256,422 404,366 L390,446 Q256,500 122,446 Z" fill="url(#gRibbon)" stroke="#6E4A06" stroke-width="5" stroke-linejoin="round"/>
+            <text x="256" y="454" text-anchor="middle" font-family="Arial Black, Segoe UI, sans-serif" font-size="76" font-weight="900" letter-spacing="4" fill="#04102E" stroke="#FFF6C4" stroke-width="2.5" paint-order="stroke">GGPIC</text>
+          </g>
+        </svg>
+      `);
+
+      // Image 2 Default: Circular Gold-Bezel Navy Clock Dial + GGPIC Emblem (Chrome Desktop App Icon)
+      const DEFAULT_IMG2 = svgToDataUri(`
+        <svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 512 512">
+          <defs>
+            <linearGradient id="iBezel" x1="0" y1="0" x2="1" y2="1">
+              <stop offset="0%" stop-color="#FFF2B2"/>
+              <stop offset="50%" stop-color="#D8B863"/>
+              <stop offset="100%" stop-color="#9A721A"/>
+            </linearGradient>
+            <radialGradient id="iDial" cx="50%" cy="46%" r="54%">
+              <stop offset="0%" stop-color="#0C2A78"/>
+              <stop offset="100%" stop-color="#041138"/>
+            </radialGradient>
+            <linearGradient id="iBlue" x1="0" y1="0" x2="1" y2="1">
+              <stop offset="0%" stop-color="#0E56E8"/>
+              <stop offset="100%" stop-color="#061D6E"/>
+            </linearGradient>
+            <linearGradient id="iOrange" x1="0" y1="0" x2="1" y2="1">
+              <stop offset="0%" stop-color="#FF9A1F"/>
+              <stop offset="100%" stop-color="#E65100"/>
+            </linearGradient>
+            <linearGradient id="iGold" x1="0" y1="0" x2="1" y2="0">
+              <stop offset="0%" stop-color="#B88318"/>
+              <stop offset="30%" stop-color="#FCE483"/>
+              <stop offset="54%" stop-color="#FFF5C3"/>
+              <stop offset="78%" stop-color="#D9A32A"/>
+              <stop offset="100%" stop-color="#8A5E08"/>
+            </linearGradient>
+            <linearGradient id="iFlame" x1="0" y1="1" x2="1" y2="0">
+              <stop offset="0%" stop-color="#D91E05"/>
+              <stop offset="48%" stop-color="#FF6D00"/>
+              <stop offset="100%" stop-color="#FFE600"/>
+            </linearGradient>
+            <linearGradient id="iRibbon" x1="0" y1="0" x2="1" y2="1">
+              <stop offset="0%" stop-color="#E5B237"/>
+              <stop offset="45%" stop-color="#FFF099"/>
+              <stop offset="100%" stop-color="#B98212"/>
+            </linearGradient>
+          </defs>
+          <!-- Outer Circular Gold Bezel & Navy Clock Rim -->
+          <circle cx="256" cy="256" r="236" fill="url(#iDial)" stroke="url(#iBezel)" stroke-width="18"/>
+          <!-- 12 Clock Hour Ticks -->
+          <g stroke="#E5C365" stroke-width="7" stroke-linecap="round">
+            <line x1="256" y1="34" x2="256" y2="56"/>
+            <line x1="256" y1="456" x2="256" y2="478"/>
+            <line x1="34" y1="256" x2="56" y2="256"/>
+            <line x1="456" y1="256" x2="478" y2="256"/>
+            <line x1="145" y1="64" x2="156" y2="83"/>
+            <line x1="367" y1="64" x2="356" y2="83"/>
+            <line x1="64" y1="145" x2="83" y2="156"/>
+            <line x1="448" y1="145" x2="429" y2="156"/>
+            <line x1="64" y1="367" x2="83" y2="356"/>
+            <line x1="448" y1="367" x2="429" y2="356"/>
+          </g>
+          <!-- Inner GGPIC Globe -->
+          <g transform="translate(256 266) scale(0.84) translate(-256 -272)">
+            <circle cx="256" cy="272" r="168" fill="url(#iBlue)" stroke="#D8B863" stroke-width="6"/>
+            <path d="M108,214 C145,168 188,162 214,194 C228,212 204,254 222,292 C238,325 274,324 302,300 C338,270 398,278 418,320 A168,168 0 0,1 89,296 C88,266 94,234 108,214 Z" fill="url(#iOrange)"/>
+            <g fill="none" stroke="#FFFFFF" stroke-width="5" stroke-opacity="0.92">
+              <ellipse cx="256" cy="272" rx="164" ry="62"/>
+              <ellipse cx="256" cy="272" rx="164" ry="122"/>
+              <ellipse cx="256" cy="272" rx="76" ry="164"/>
+              <line x1="90" y1="272" x2="422" y2="272"/>
+            </g>
+            <path d="M214,126 C232,68 308,34 374,10 C350,42 336,64 352,66 C378,68 410,48 430,42 C406,72 374,90 356,96 C384,104 414,106 436,102 C398,126 352,130 302,130 Z" fill="url(#iFlame)" stroke="#8A4200" stroke-width="4.5" stroke-linejoin="round"/>
+            <g stroke="#6E4A06" stroke-width="4">
+              <path d="M210,154 L302,154 L284,404 L228,404 Z" fill="url(#iGold)"/>
+              <rect x="196" y="124" width="120" height="18" rx="9" fill="url(#iGold)"/>
+              <rect x="202" y="140" width="108" height="16" rx="8" fill="url(#iGold)"/>
+            </g>
+            <g>
+              <path d="M36,342 L144,342 L124,418 L32,424 L68,384 Z" fill="url(#iRibbon)" stroke="#6E4A06" stroke-width="4.5" stroke-linejoin="round"/>
+              <path d="M476,342 L368,342 L388,418 L480,424 L444,384 Z" fill="url(#iRibbon)" stroke="#6E4A06" stroke-width="4.5" stroke-linejoin="round"/>
+              <path d="M108,366 Q256,422 404,366 L390,446 Q256,500 122,446 Z" fill="url(#iRibbon)" stroke="#6E4A06" stroke-width="5" stroke-linejoin="round"/>
+              <text x="256" y="454" text-anchor="middle" font-family="Arial Black, Segoe UI, sans-serif" font-size="76" font-weight="900" letter-spacing="4" fill="#04102E" stroke="#FFF6C4" stroke-width="2.5" paint-order="stroke">GGPIC</text>
+            </g>
+          </g>
+        </svg>
+      `);
+
+      const THEME_PRESETS = [
+        { name: 'Royal Gold', deep: '#040B1F', surface: '#061336', gold: '#D8B863', flame: '#F27918' },
+        { name: 'Navy Flame', deep: '#040B1F', surface: '#061336', gold: '#F27918', flame: '#D8B863' },
+        { name: 'Obsidian Gold', deep: '#05070D', surface: '#0B0F1A', gold: '#D8B863', flame: '#F27918' },
+        { name: 'Sanctuary Emerald', deep: '#031511', surface: '#072721', gold: '#D8B863', flame: '#10B981' }
+      ];
+
+      const STORAGE_KEY = 'ggpic_clock_state_v2';
+      const DEFAULT_STATE = {
+        mode: 'analog',
+        serviceName: 'Sunday Celebration Service',
+        brandFontSize: 25,
+        serviceFontSize: 25,
+        analogFontSize: 200,
+        analogDateSize: 25,
+        dialLogoOpacity: 32,
+        smoothSweep: true,
+        romanNumerals: false,
+        ampmFontSize: 100,
+        showSeconds: true,
+        use24Hour: false,
+        marqueeVisible: true,
+        marqueePaused: false,
+        marqueeFontSize: 40,
+        marqueeSpeed: 28,
+        marqueeItems: [
+          'Praise & Worship Ministration',
+          'Testimonies & Thanksgiving',
+          'Word Ministration — Champions Assembly',
+          'Altar Call & Prophetic Declarations',
+          'Offering & Benediction'
+        ],
+        theme: {
+          deep: '#040B1F',
+          surface: '#061336',
+          gold: '#D8B863',
+          flame: '#F27918'
+        },
+        bgMode: 'single',
+        activeBgId: null,
+        bgOpacity: 45,
+        bgBlur: 0,
+        slideshowSec: 8,
+        blackout: false,
+        flashAlert: false,
+        flashDuration: 6
+      };
+
+      function loadInitialState() {
+        try {
+          const raw = localStorage.getItem(STORAGE_KEY);
+          if (!raw) return structuredClone ? structuredClone(DEFAULT_STATE) : JSON.parse(JSON.stringify(DEFAULT_STATE));
+          const parsed = JSON.parse(raw);
+          const merged = {
+            ...DEFAULT_STATE,
+            ...parsed,
+            theme: { ...DEFAULT_STATE.theme, ...(parsed.theme || {}) },
+            marqueeItems: Array.isArray(parsed.marqueeItems) ? parsed.marqueeItems : [...DEFAULT_STATE.marqueeItems]
+          };
+          if (merged.mode !== 'analog' && merged.mode !== 'digital') {
+            merged.mode = 'analog';
+          }
+          return merged;
+        } catch {
+          return JSON.parse(JSON.stringify(DEFAULT_STATE));
+        }
+      }
+
+      let state = loadInitialState();
+
+      /* =========================================================================
+         2. RUNTIME REFERENCES & CACHES
+         ========================================================================= */
+      const stageEl = document.getElementById('stage');
+      const fsModeStatusEl = document.getElementById('fs-mode-status');
+      const hoverBarEl = document.getElementById('fullscreen-hover-bar');
+      const externalFsPillEl = document.getElementById('external-fs-pill');
+
+      const mediaCache = {
+        img1: DEFAULT_IMG1,
+        img2: DEFAULT_IMG2,
+        gallery: []
+      };
+
+      let isStageFullscreen = false;
+      let lastEnteredNativeFsAt = 0;
+      let hasReceivedSyncedMedia = false;
+      let deferredInstallPrompt = null;
+      let flashTimeoutId = null;
+      let slideshowIntervalId = null;
+      let slideshowIndex = 0;
+      let icon512DataUrl = '';
+      let latestManifestJsonText = '';
+      let latestManifestBlobUrl = null;
+      const externalStageWindows = [];
+
+      /* =========================================================================
+         3. OFFLINE INDEXEDDB MEDIA PERSISTENCE
+         ========================================================================= */
+      const IDB_NAME = 'GGPIC_Clock_Offline_Media_v1';
+      const IDB_STORE = 'assets';
+
+      function openMediaDB() {
+        return new Promise((resolve, reject) => {
+          if (!('indexedDB' in window)) {
+            reject(new Error('IndexedDB unavailable'));
+            return;
+          }
+          const req = indexedDB.open(IDB_NAME, 1);
+          req.onupgradeneeded = () => {
+            const db = req.result;
+            if (!db.objectStoreNames.contains(IDB_STORE)) {
+              db.createObjectStore(IDB_STORE);
+            }
+          };
+          req.onsuccess = () => resolve(req.result);
+          req.onerror = () => reject(req.error);
+        });
+      }
+
+      async function idbGet(key) {
+        try {
+          const db = await openMediaDB();
+          return await new Promise((resolve, reject) => {
+            const tx = db.transaction(IDB_STORE, 'readonly');
+            const req = tx.objectStore(IDB_STORE).get(key);
+            req.onsuccess = () => resolve(req.result);
+            req.onerror = () => reject(req.error);
+          });
+        } catch {
+          return null;
+        }
+      }
+
+      async function idbPut(key, value) {
+        try {
+          const db = await openMediaDB();
+          return await new Promise((resolve, reject) => {
+            const tx = db.transaction(IDB_STORE, 'readwrite');
+            const store = tx.objectStore(IDB_STORE);
+            const req = value === null || value === undefined ? store.delete(key) : store.put(value, key);
+            req.onsuccess = () => resolve(true);
+            req.onerror = () => reject(req.error);
+          });
+        } catch {
+          return false;
+        }
+      }
+
+      async function loadAllMediaFromIDB() {
+        const [savedImg1, savedImg2, savedGallery] = await Promise.all([
+          idbGet('img1'),
+          idbGet('img2'),
+          idbGet('gallery')
+        ]);
+
+        if (!hasReceivedSyncedMedia) {
+          mediaCache.img1 = savedImg1 || DEFAULT_IMG1;
+          mediaCache.img2 = savedImg2 || DEFAULT_IMG2;
+          mediaCache.gallery = Array.isArray(savedGallery) ? savedGallery : [];
+        }
+
+        if (mediaCache.gallery.length > 0 && !mediaCache.gallery.some((p) => p.id === state.activeBgId)) {
+          state.activeBgId = mediaCache.gallery[0].id;
+        }
+
+        applyBrandingMedia();
+        renderGalleryUI();
+        renderStageBackground();
+        await buildAndInjectPWAManifest();
+      }
+
+      /* =========================================================================
+         4. REAL-TIME MULTI-DISPLAY SYNC (BROADCASTCHANNEL + POSTMESSAGE)
+         ========================================================================= */
+      let syncChannel = null;
+      try {
+        if ('BroadcastChannel' in window) {
+          syncChannel = new BroadcastChannel('ggpic_clock_sync_v1');
+        }
+      } catch {
+        syncChannel = null;
+      }
+
+      function persistState() {
+        try {
+          localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+        } catch {}
+      }
+
+      function broadcastState(includeMedia = false) {
+        persistState();
+        const payload = {
+          type: 'GGPIC_STATE_SYNC',
+          state,
+          media: includeMedia
+            ? { img1: mediaCache.img1, img2: mediaCache.img2, gallery: mediaCache.gallery }
+            : null
+        };
+
+        if (syncChannel) {
+          try { syncChannel.postMessage(payload); } catch {}
+        }
+
+        for (let i = externalStageWindows.length - 1; i >= 0; i--) {
+          const w = externalStageWindows[i];
+          if (!w || w.closed) {
+            externalStageWindows.splice(i, 1);
+            continue;
+          }
+          try { w.postMessage(payload, '*'); } catch {}
+        }
+      }
+
+      function handleIncomingSyncMessage(data) {
+        if (!data || typeof data !== 'object') return;
+
+        if (data.type === 'GGPIC_REQUEST_SYNC' && !IS_EXTERNAL_STAGE) {
+          broadcastState(true);
+          const syncLabel = document.getElementById('sync-status-label');
+          if (syncLabel) syncLabel.textContent = 'External TV/LED Connected';
+          return;
+        }
+
+        if (data.type === 'GGPIC_STATE_SYNC' && data.state) {
+          const bgChanged =
+            state.bgMode !== data.state.bgMode ||
+            state.activeBgId !== data.state.activeBgId ||
+            state.slideshowSec !== data.state.slideshowSec;
+
+          state = {
+            ...DEFAULT_STATE,
+            ...data.state,
+            theme: { ...DEFAULT_STATE.theme, ...(data.state.theme || {}) }
+          };
+          if (state.mode !== 'analog' && state.mode !== 'digital') {
+            state.mode = 'analog';
+          }
+          if (data.media) {
+            hasReceivedSyncedMedia = true;
+            if (data.media.img1) mediaCache.img1 = data.media.img1;
+            if (data.media.img2) mediaCache.img2 = data.media.img2;
+            if (Array.isArray(data.media.gallery)) mediaCache.gallery = data.media.gallery;
+            applyBrandingMedia();
+            renderStageBackground();
+          } else if (bgChanged) {
+            renderStageBackground();
+          }
+          applyStateToStage();
+          if (!IS_EXTERNAL_STAGE) {
+            syncControlsFromState();
+          }
+        }
+      }
+
+      if (syncChannel) {
+        syncChannel.onmessage = (e) => handleIncomingSyncMessage(e.data);
+      }
+      window.addEventListener('message', (e) => handleIncomingSyncMessage(e.data));
+      window.addEventListener('storage', (e) => {
+        if (e.key === STORAGE_KEY && e.newValue) {
+          try {
+            handleIncomingSyncMessage({ type: 'GGPIC_STATE_SYNC', state: JSON.parse(e.newValue) });
+          } catch {}
+        }
+      });
+
+      /* =========================================================================
+         5. DYNAMIC PWA ICON PACKAGING, MANIFEST, SERVICE WORKER & OFFLINE EXPORT
+         ========================================================================= */
+      const OFFLINE_SW_SOURCE = `
+const CACHE_NAME = 'ggpic-clock-offline-v2';
+self.addEventListener('install', (event) => {
+  self.skipWaiting();
+  event.waitUntil(
+    caches.open(CACHE_NAME).then((cache) => cache.addAll(['./', './index.html']).catch(() => cache.add('./').catch(() => {})))
+  );
+});
+self.addEventListener('activate', (event) => {
+  event.waitUntil(
+    caches.keys().then((keys) =>
+      Promise.all(keys.filter((k) => k !== CACHE_NAME).map((k) => caches.delete(k)))
+    ).then(() => self.clients.claim())
+  );
+});
+self.addEventListener('fetch', (event) => {
+  if (event.request.method !== 'GET') return;
+  event.respondWith(
+    caches.match(event.request).then((cached) => {
+      const fetchPromise = fetch(event.request).then((networkRes) => {
+        if (networkRes && networkRes.status === 200) {
+          const clone = networkRes.clone();
+          caches.open(CACHE_NAME).then((cache) => cache.put(event.request, clone)).catch(() => {});
+        }
+        return networkRes;
+      }).catch(() => cached || (event.request.mode === 'navigate' ? caches.match('./') : undefined));
+      return cached || fetchPromise;
+    })
+  );
+});
+`.trim();
+
+      function renderImageToPngSize(src, size) {
+        return new Promise((resolve) => {
+          const img = new Image();
+          img.crossOrigin = 'anonymous';
+          img.onload = () => {
+            try {
+              const canvas = document.createElement('canvas');
+              canvas.width = size;
+              canvas.height = size;
+              const ctx = canvas.getContext('2d');
+              ctx.clearRect(0, 0, size, size);
+              ctx.imageSmoothingEnabled = true;
+              ctx.imageSmoothingQuality = 'high';
+              const w = img.naturalWidth || img.width || size;
+              const h = img.naturalHeight || img.height || size;
+              const scale = Math.min(size / w, size / h);
+              const drawW = w * scale;
+              const drawH = h * scale;
+              ctx.drawImage(img, (size - drawW) / 2, (size - drawH) / 2, drawW, drawH);
+              resolve(canvas.toDataURL('image/png'));
+            } catch {
+              resolve(src);
+            }
+          };
+          img.onerror = () => resolve(src);
+          img.src = src;
+        });
+      }
+
+      async function buildAndInjectPWAManifest() {
+        try {
+          const [png192, png512] = await Promise.all([
+            renderImageToPngSize(mediaCache.img2, 192),
+            renderImageToPngSize(mediaCache.img2, 512)
+          ]);
+
+          icon512DataUrl = png512;
+
+          const fav512 = document.getElementById('app-favicon-png');
+          const fav192 = document.getElementById('app-favicon-192');
+          const appleIcon = document.getElementById('app-apple-icon');
+          if (fav512) fav512.href = png512;
+          if (fav192) fav192.href = png192;
+          if (appleIcon) appleIcon.href = png512;
+
+          // Resolve absolute start_url, id, and scope so Chrome accepts data: manifest installs
+          let startUrl = './';
+          let scopeUrl = './';
+          let appId = './';
+          try {
+            if (/^https?:$/i.test(window.location.protocol)) {
+              const pageUrl = new URL(window.location.href);
+              pageUrl.hash = '';
+              pageUrl.searchParams.delete('mode');
+              startUrl = pageUrl.href;
+              appId = pageUrl.origin + pageUrl.pathname;
+              scopeUrl = new URL('./', pageUrl.href).href;
+            }
+          } catch {}
+
+          const manifestObj = {
+            id: appId,
+            name: 'GGPIC Clock',
+            short_name: 'GGPIC Clock',
+            description: 'Champions Assembly Offline Broadcast Clock & External TV/LED Display',
+            start_url: startUrl,
+            scope: scopeUrl,
+            display: 'standalone',
+            display_override: ['window-controls-overlay', 'standalone'],
+            orientation: 'any',
+            background_color: state.theme.deep || '#040B1F',
+            theme_color: state.theme.deep || '#040B1F',
+            icons: [
+              { src: png192, sizes: '192x192', type: 'image/png', purpose: 'any' },
+              { src: png192, sizes: '192x192', type: 'image/png', purpose: 'maskable' },
+              { src: png512, sizes: '512x512', type: 'image/png', purpose: 'any' },
+              { src: png512, sizes: '512x512', type: 'image/png', purpose: 'maskable' }
+            ]
+          };
+
+          latestManifestJsonText = JSON.stringify(manifestObj, null, 2);
+          const manifestDataUri =
+            'data:application/manifest+json;charset=utf-8,' + encodeURIComponent(latestManifestJsonText);
+          const oldManifestLink = document.getElementById('app-manifest-link');
+          if (oldManifestLink && oldManifestLink.parentNode) {
+            const newManifestLink = document.createElement('link');
+            newManifestLink.id = 'app-manifest-link';
+            newManifestLink.rel = 'manifest';
+            newManifestLink.href = manifestDataUri;
+            oldManifestLink.parentNode.replaceChild(newManifestLink, oldManifestLink);
+          }
+        } catch {}
+      }
+
+      function registerOfflineServiceWorker() {
+        try {
+          if (!('serviceWorker' in navigator)) return;
+          if (window.location.protocol !== 'https:' && window.location.hostname !== 'localhost' && window.location.hostname !== '127.0.0.1') {
+            return;
+          }
+          navigator.serviceWorker.register('./sw.js').catch(() => {});
+        } catch {}
+      }
+
+      function updateInstalledAppStatus() {
+        const badge = document.getElementById('installed-status-badge');
+        if (!badge) return;
+        const isStandalone =
+          (window.matchMedia && window.matchMedia('(display-mode: standalone)').matches) ||
+          window.navigator.standalone === true;
+        badge.classList.toggle('visible', Boolean(isStandalone));
+      }
+
+      function triggerBlobDownload(filename, content, mimeType) {
+        const blob = new Blob([content], { type: mimeType });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = filename;
+        document.body.appendChild(a);
+        a.click();
+        document.body.removeChild(a);
+        setTimeout(() => URL.revokeObjectURL(url), 1500);
+      }
+
+      function downloadStandaloneOfflineApp() {
+        try {
+          let html = '<!DOCTYPE html>\n' + document.documentElement.outerHTML;
+          if (mediaCache.img1 && mediaCache.img1 !== DEFAULT_IMG1) {
+            html = html.replace(
+              /const DEFAULT_IMG1 = svgToDataUri\(`[\s\S]*?`\);/,
+              `const DEFAULT_IMG1 = ${JSON.stringify(mediaCache.img1)};`
+            );
+          }
+          if (mediaCache.img2 && mediaCache.img2 !== DEFAULT_IMG2) {
+            html = html.replace(
+              /const DEFAULT_IMG2 = svgToDataUri\(`[\s\S]*?`\);/,
+              `const DEFAULT_IMG2 = ${JSON.stringify(mediaCache.img2)};`
+            );
+          }
+          triggerBlobDownload('GGPIC-Clock.html', html, 'text/html;charset=utf-8');
+          showToast('Downloaded GGPIC-Clock.html with your active Logo & App Icon baked in.');
+        } catch {
+          showToast('Could not package standalone HTML in this browser.');
+        }
+      }
+
+      /* =========================================================================
+         6. RESPONSIVE STAGE METRICS (FLUID ZERO-CLIPPING SCALING)
+         ========================================================================= */
+      function recomputeStageMetrics() {
+        const centerEl = document.getElementById('stage-center');
+        if (!stageEl || !centerEl) return;
+
+        const rect = centerEl.getBoundingClientRect();
+        const availW = Math.max(200, rect.width - 28);
+        const availH = Math.max(180, rect.height - 20);
+        const dateReserve = Math.max(42, (Number(state.analogDateSize) || 25) * 2.15);
+
+        // Compute optimal Analog Dial diameter so dial + date fit without clipping
+        const dialSize = Math.max(140, Math.floor(Math.min(availW * 0.9, availH - dateReserve)));
+        document.documentElement.style.setProperty('--dial-size', `${dialSize}px`);
+
+        // Compute optimal Digital Clock font size factoring in AM/PM size & seconds
+        const ampmPx = state.use24Hour ? 0 : (Number(state.ampmFontSize) || 100);
+        const charCount = state.showSeconds ? 7.6 : 5.1;
+        const maxByWidth = Math.floor((availW - ampmPx * 1.9 - 32) / (charCount * 0.62));
+        const maxByHeight = Math.floor((availH - dateReserve - 16) * 0.78);
+        const digitalPx = Math.max(38, Math.min(340, maxByWidth, maxByHeight));
+        document.documentElement.style.setProperty('--digital-time-size', `${digitalPx}px`);
+      }
+
+      if ('ResizeObserver' in window && stageEl) {
+        const ro = new ResizeObserver(() => recomputeStageMetrics());
+        ro.observe(stageEl);
+      }
+      window.addEventListener('resize', recomputeStageMetrics);
+
+      /* =========================================================================
+         7. ANALOG CLOCK DIAL FACE SVG GENERATOR (FONT SIZE DEFAULT = 200)
+         ========================================================================= */
+      function buildAnalogDialFace() {
+        const svg = document.getElementById('analog-face-svg');
+        if (!svg) return;
+
+        const cx = 300;
+        const cy = 300;
+        const romanMap = ['XII', 'I', 'II', 'III', 'IV', 'V', 'VI', 'VII', 'VIII', 'IX', 'X', 'XI'];
+        const arabicMap = ['12', '1', '2', '3', '4', '5', '6', '7', '8', '9', '10', '11'];
+        const labels = state.romanNumerals ? romanMap : arabicMap;
+
+        // Scale SVG numeral size cleanly from analogFontSize (200 default => 46px in 600x600 viewBox)
+        const numeralScale = Math.max(100, Math.min(300, Number(state.analogFontSize) || 200));
+        const numeralSvgFontSize = Math.round((numeralScale / 200) * 46);
+        const numeralRadius = 212;
+
+        let ticksMarkup = '';
+        for (let i = 0; i < 60; i++) {
+          const angle = (i * 6 - 90) * (Math.PI / 180);
+          const isHour = i % 5 === 0;
+          const rOuter = 282;
+          const rInner = isHour ? 258 : 270;
+          const x1 = (cx + Math.cos(angle) * rInner).toFixed(2);
+          const y1 = (cy + Math.sin(angle) * rInner).toFixed(2);
+          const x2 = (cx + Math.cos(angle) * rOuter).toFixed(2);
+          const y2 = (cy + Math.sin(angle) * rOuter).toFixed(2);
+          const stroke = isHour ? state.theme.gold : 'rgba(248,250,252,0.42)';
+          const width = isHour ? 5.5 : 2;
+          ticksMarkup += `<line x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" stroke="${stroke}" stroke-width="${width}" stroke-linecap="round" />`;
+        }
+
+        let numeralsMarkup = '';
+        for (let h = 0; h < 12; h++) {
+          const angle = (h * 30 - 90) * (Math.PI / 180);
+          const x = (cx + Math.cos(angle) * numeralRadius).toFixed(2);
+          const y = (cy + Math.sin(angle) * numeralRadius).toFixed(2);
+          const isCardinal = h % 3 === 0;
+          const fill = isCardinal ? state.theme.gold : '#F8FAFC';
+          const size = isCardinal ? Math.round(numeralSvgFontSize * 1.1) : numeralSvgFontSize;
+          numeralsMarkup += `<text x="${x}" y="${y}" text-anchor="middle" dominant-baseline="central" fill="${fill}" font-size="${size}" font-weight="800" font-family="Inter, Segoe UI, sans-serif" style="filter:drop-shadow(0 2px 6px rgba(0,0,0,0.75))">${labels[h]}</text>`;
+        }
+
+        svg.innerHTML = `
+          <defs>
+            <linearGradient id="bezelGold" x1="0%" y1="0%" x2="100%" y2="100%">
+              <stop offset="0%" stop-color="#FFF2C2" />
+              <stop offset="45%" stop-color="${state.theme.gold}" />
+              <stop offset="100%" stop-color="#8A6418" />
+            </linearGradient>
+          </defs>
+          <circle cx="300" cy="300" r="292" fill="none" stroke="url(#bezelGold)" stroke-width="8" />
+          <circle cx="300" cy="300" r="284" fill="none" stroke="rgba(255,255,255,0.12)" stroke-width="1.5" />
+          <circle cx="300" cy="300" r="168" fill="none" stroke="rgba(216,184,99,0.14)" stroke-width="1.5" stroke-dasharray="4 8" />
+          ${ticksMarkup}
+          ${numeralsMarkup}
+        `;
+      }
+
+      /* =========================================================================
+         8 & 9. FULLSCREEN ENGINE (NATIVE API + IFRAME FALLBACK + AUTO-HIDE UI)
+         ========================================================================= */
+      let hoverHideTimer = null;
+      let pillHideTimer = null;
+
+      function getFullscreenElement() {
+        return (
+          document.fullscreenElement ||
+          document.webkitFullscreenElement ||
+          document.mozFullScreenElement ||
+          document.msFullscreenElement ||
+          null
+        );
+      }
+
+      async function requestNativeFullscreen(targetEl) {
+        const el = targetEl || stageEl || document.documentElement;
+        try {
+          if (el.requestFullscreen) {
+            await el.requestFullscreen();
+            lastEnteredNativeFsAt = Date.now();
+            return { ok: true };
+          }
+          if (el.webkitRequestFullscreen) {
+            el.webkitRequestFullscreen();
+            lastEnteredNativeFsAt = Date.now();
+            return { ok: true };
+          }
+          if (el.mozRequestFullScreen) {
+            el.mozRequestFullScreen();
+            lastEnteredNativeFsAt = Date.now();
+            return { ok: true };
+          }
+          if (el.msRequestFullscreen) {
+            el.msRequestFullscreen();
+            lastEnteredNativeFsAt = Date.now();
+            return { ok: true };
+          }
+        } catch (err) {
+          return { ok: false, err };
+        }
+        return { ok: false };
+      }
+
+      async function exitNativeFullscreen() {
+        try {
+          if (document.exitFullscreen) {
+            await document.exitFullscreen();
+          } else if (document.webkitExitFullscreen) {
+            document.webkitExitFullscreen();
+          } else if (document.mozCancelFullScreen) {
+            document.mozCancelFullScreen();
+          } else if (document.msExitFullscreen) {
+            document.msExitFullscreen();
+          }
+        } catch {}
+      }
+
+      function revealFullscreenControlsTemporarily() {
+        if (!isStageFullscreen && !IS_EXTERNAL_STAGE && !getFullscreenElement()) return;
+        stageEl.classList.remove('cursor-hidden');
+        if (hoverBarEl) hoverBarEl.classList.add('visible');
+        clearTimeout(hoverHideTimer);
+        hoverHideTimer = setTimeout(() => {
+          if (hoverBarEl) hoverBarEl.classList.remove('visible');
+          if (isStageFullscreen || IS_EXTERNAL_STAGE || getFullscreenElement()) {
+            stageEl.classList.add('cursor-hidden');
+          }
+        }, 2800);
+      }
+
+      function showExternalFsPill() {
+        if (!externalFsPillEl) return;
+        externalFsPillEl.classList.add('show');
+        clearTimeout(pillHideTimer);
+        pillHideTimer = setTimeout(() => {
+          externalFsPillEl.classList.remove('show');
+        }, 4200);
+      }
+
+      async function enterStageFullscreen() {
+        isStageFullscreen = true;
+        document.body.classList.add('stage-fs-active');
+        stageEl.classList.add('is-fullscreen');
+        if (fsModeStatusEl) fsModeStatusEl.textContent = 'Stage Fullscreen';
+
+        const res = await requestNativeFullscreen(IS_EXTERNAL_STAGE ? document.documentElement : stageEl);
+        if (!res.ok && fsModeStatusEl) {
+          fsModeStatusEl.textContent = 'Viewport Fullscreen (Press F11 for OS)';
+        }
+        revealFullscreenControlsTemporarily();
+        setTimeout(recomputeStageMetrics, 60);
+        setTimeout(recomputeStageMetrics, 260);
+      }
+
+      async function exitStageFullscreen() {
+        if (getFullscreenElement()) {
+          await exitNativeFullscreen();
+        }
+        if (!IS_EXTERNAL_STAGE) {
+          isStageFullscreen = false;
+          document.body.classList.remove('stage-fs-active');
+          stageEl.classList.remove('is-fullscreen');
+          stageEl.classList.remove('cursor-hidden');
+          if (hoverBarEl) hoverBarEl.classList.remove('visible');
+        }
+        setTimeout(recomputeStageMetrics, 60);
+        setTimeout(recomputeStageMetrics, 240);
+      }
+
+      function toggleStageFullscreen() {
+        if (IS_EXTERNAL_STAGE) {
+          if (getFullscreenElement()) {
+            exitNativeFullscreen();
+          } else {
+            requestNativeFullscreen(document.documentElement);
+          }
+          return;
+        }
+        if (isStageFullscreen || getFullscreenElement()) {
+          exitStageFullscreen();
+        } else {
+          enterStageFullscreen();
+        }
+      }
+
+      // Fullscreen UI Event Bindings
+      const handleFullscreenChange = () => {
+        const activeFs = getFullscreenElement();
+        if (activeFs) {
+          isStageFullscreen = true;
+          if (!IS_EXTERNAL_STAGE) document.body.classList.add('stage-fs-active');
+          stageEl.classList.add('is-fullscreen');
+          if (fsModeStatusEl) fsModeStatusEl.textContent = 'True OS Fullscreen';
+          if (externalFsPillEl) externalFsPillEl.classList.remove('show');
+          revealFullscreenControlsTemporarily();
+        } else if (!IS_EXTERNAL_STAGE) {
+          isStageFullscreen = false;
+          document.body.classList.remove('stage-fs-active');
+          stageEl.classList.remove('is-fullscreen');
+          stageEl.classList.remove('cursor-hidden');
+          if (hoverBarEl) hoverBarEl.classList.remove('visible');
+        }
+        setTimeout(recomputeStageMetrics, 80);
+      };
+
+      document.addEventListener('fullscreenchange', handleFullscreenChange);
+      document.addEventListener('webkitfullscreenchange', handleFullscreenChange);
+      document.addEventListener('mozfullscreenchange', handleFullscreenChange);
+      document.addEventListener('MSFullscreenChange', handleFullscreenChange);
+
+      if (stageEl) {
+        stageEl.addEventListener('mousemove', revealFullscreenControlsTemporarily);
+        stageEl.addEventListener('touchstart', revealFullscreenControlsTemporarily, { passive: true });
+        stageEl.addEventListener('dblclick', (e) => {
+          if (e.target && e.target.closest('#fullscreen-hover-bar')) return;
+          toggleStageFullscreen();
+        });
+        stageEl.addEventListener('click', (e) => {
+          if (e.target && e.target.closest('#fullscreen-hover-bar')) return;
+          try { window.focus(); } catch {}
+          if (IS_EXTERNAL_STAGE && !getFullscreenElement() && e.detail === 1) {
+            requestNativeFullscreen(document.documentElement);
+          }
+        });
+      }
+
+      const btnFsNative = document.getElementById('btn-fs-native');
+      if (btnFsNative) {
+        btnFsNative.addEventListener('click', async () => {
+          const res = await requestNativeFullscreen(IS_EXTERNAL_STAGE ? document.documentElement : stageEl);
+          if (!res.ok) {
+            showToast('Browser blocked native fullscreen here — press F11 for True OS Fullscreen.');
+          }
+        });
+      }
+
+      const btnFsExit = document.getElementById('btn-fs-exit');
+      if (btnFsExit) {
+        btnFsExit.addEventListener('click', () => {
+          if (IS_EXTERNAL_STAGE && getFullscreenElement()) {
+            exitNativeFullscreen();
+          } else {
+            exitStageFullscreen();
+          }
+        });
+      }
+
+      if (externalFsPillEl) {
+        externalFsPillEl.addEventListener('click', async (e) => {
+          e.stopPropagation();
+          externalFsPillEl.classList.remove('show');
+          await requestNativeFullscreen(document.documentElement);
+        });
+      }
+
+      /* =========================================================================
+         10. LIVE CLOCK ANIMATION LOOP (60FPS SMOOTH SWEEP)
+         ========================================================================= */
+      const handHourEl = document.getElementById('hand-hour');
+      const handMinuteEl = document.getElementById('hand-minute');
+      const handSecondEl = document.getElementById('hand-second');
+      const analogDateEl = document.getElementById('analog-date-display');
+      const digitalDigitsEl = document.getElementById('digital-time-digits');
+      const digitalAmPmEl = document.getElementById('digital-ampm-indicator');
+      const digitalDateEl = document.getElementById('digital-date-display');
+
+      const DATE_FORMATTER = new Intl.DateTimeFormat('en-US', {
+        weekday: 'long',
+        month: 'long',
+        day: 'numeric',
+        year: 'numeric'
+      });
+
+      let lastDateStr = '';
+
+      function tickClockLoop() {
+        const now = new Date();
+        const ms = now.getMilliseconds();
+        const sec = now.getSeconds();
+        const min = now.getMinutes();
+        const hr24 = now.getHours();
+
+        // Analog Hands
+        const smoothSec = state.smoothSweep ? sec + ms / 1000 : sec;
+        const secDeg = smoothSec * 6;
+        const minDeg = (min + smoothSec / 60) * 6;
+        const hrDeg = ((hr24 % 12) + min / 60 + sec / 3600) * 30;
+
+        handHourEl.setAttribute('transform', `rotate(${hrDeg.toFixed(2)} 300 300)`);
+        handMinuteEl.setAttribute('transform', `rotate(${minDeg.toFixed(2)} 300 300)`);
+        handSecondEl.setAttribute('transform', `rotate(${secDeg.toFixed(2)} 300 300)`);
+
+        // Digital Clock Readout
+        const pad = (n) => String(n).padStart(2, '0');
+        const isPM = hr24 >= 12;
+        const hr12 = hr24 % 12 || 12;
+        const displayHr = state.use24Hour ? pad(hr24) : pad(hr12);
+        const timeStr = state.showSeconds
+          ? `${displayHr}:${pad(min)}:${pad(sec)}`
+          : `${displayHr}:${pad(min)}`;
+
+        if (digitalDigitsEl.textContent !== timeStr) {
+          digitalDigitsEl.textContent = timeStr;
+        }
+        digitalAmPmEl.style.display = state.use24Hour ? 'none' : 'inline-block';
+        digitalAmPmEl.textContent = isPM ? 'PM' : 'AM';
+
+        // Date Line
+        const dateStr = DATE_FORMATTER.format(now);
+        if (dateStr !== lastDateStr) {
+          lastDateStr = dateStr;
+          analogDateEl.textContent = dateStr;
+          digitalDateEl.textContent = dateStr;
+        }
+
+        requestAnimationFrame(tickClockLoop);
+      }
+
+      /* =========================================================================
+         11. UP NEXT MARQUEE RENDERING & MANAGEMENT
+         ========================================================================= */
+      function renderMarqueeStage() {
+        const bar = document.getElementById('stage-marquee-bar');
+        const track = document.getElementById('marquee-track');
+        if (!bar || !track) return;
+
+        const items = (state.marqueeItems || []).filter((t) => t && t.trim().length > 0);
+        const shouldHide = !state.marqueeVisible || items.length === 0;
+        bar.classList.toggle('hidden-bar', shouldHide);
+        bar.classList.toggle('paused', Boolean(state.marqueePaused));
+
+        if (shouldHide) {
+          recomputeStageMetrics();
+          return;
+        }
+
+        // Ensure enough repetition so seamless -50% loop never shows gaps on 4K/ultrawide LED walls
+        let repeated = [...items];
+        while (repeated.join(' ').length < 180) {
+          repeated = repeated.concat(items);
+        }
+
+        const segmentHTML = repeated
+          .map((txt) => `<span class="marquee-item">${escapeHTML(txt)}</span><span class="marquee-separator">✦</span>`)
+          .join('');
+
+        track.innerHTML = `<div class="marquee-segment">${segmentHTML}</div><div class="marquee-segment" aria-hidden="true">${segmentHTML}</div>`;
+        recomputeStageMetrics();
+      }
+
+      function renderMarqueeAdminList() {
+        const list = document.getElementById('marquee-items-list');
+        if (!list) return;
+        list.innerHTML = '';
+        state.marqueeItems.forEach((item, idx) => {
+          const row = document.createElement('div');
+          row.style.cssText = 'display:flex; align-items:center; gap:6px; padding:6px 8px; border-radius:9px; background:rgba(255,255,255,0.05); border:1px solid rgba(216,184,99,0.16);';
+          row.innerHTML = `
+            <span style="flex:1; font-size:12px; color:#F8FAFC; line-height:1.3; word-break:break-word;">${escapeHTML(item)}</span>
+            <button class="btn" style="padding:3px 7px; font-size:11px;" data-up="${idx}" title="Move Up">↑</button>
+            <button class="btn" style="padding:3px 7px; font-size:11px; color:#FCA5A5;" data-del="${idx}" title="Remove">✕</button>
+          `;
+          list.appendChild(row);
+        });
+
+        list.querySelectorAll('[data-up]').forEach((btn) => {
+          btn.addEventListener('click', () => {
+            const i = Number(btn.dataset.up);
+            if (i > 0) {
+              [state.marqueeItems[i - 1], state.marqueeItems[i]] = [state.marqueeItems[i], state.marqueeItems[i - 1]];
+              renderMarqueeStage();
+              renderMarqueeAdminList();
+              broadcastState();
+            }
+          });
+        });
+
+        list.querySelectorAll('[data-del]').forEach((btn) => {
+          btn.addEventListener('click', () => {
+            const i = Number(btn.dataset.del);
+            state.marqueeItems.splice(i, 1);
+            renderMarqueeStage();
+            renderMarqueeAdminList();
+            broadcastState();
+          });
+        });
+      }
+
+      /* =========================================================================
+         12. STAGE BACKGROUND GALLERY (SINGLE / SLIDESHOW / COLLAGE)
+         ========================================================================= */
+      function renderStageBackground() {
+        const layer = document.getElementById('stage-bg-layer');
+        if (!layer) return;
+
+        clearInterval(slideshowIntervalId);
+        slideshowIntervalId = null;
+
+        const photos = mediaCache.gallery || [];
+        if (photos.length === 0) {
+          layer.innerHTML = '';
+          return;
+        }
+
+        if (state.bgMode === 'collage') {
+          const subset = photos.slice(0, 6);
+          const colsClass = subset.length >= 3 ? 'cols-3' : 'cols-2';
+          layer.innerHTML = `
+            <div class="stage-bg-media">
+              <div class="stage-bg-collage ${colsClass}">
+                ${subset.map((p) => `<img src="${p.dataUrl}" alt="Stage Backdrop" />`).join('')}
+              </div>
+            </div>
+          `;
+          return;
+        }
+
+        if (state.bgMode === 'slideshow' && photos.length > 1) {
+          const showSlide = () => {
+            const p = photos[slideshowIndex % photos.length];
+            layer.innerHTML = `
+              <div class="stage-bg-media">
+                <img class="stage-bg-single-img" src="${p.dataUrl}" alt="Stage Slideshow" />
+              </div>
+            `;
+            slideshowIndex = (slideshowIndex + 1) % photos.length;
+          };
+          showSlide();
+          slideshowIntervalId = setInterval(showSlide, Math.max(3, Number(state.slideshowSec) || 8) * 1000);
+          return;
+        }
+
+        // Single photo mode
+        const active = photos.find((p) => p.id === state.activeBgId) || photos[0];
+        layer.innerHTML = `
+          <div class="stage-bg-media">
+            <img class="stage-bg-single-img" src="${active.dataUrl}" alt="Stage Background" />
+          </div>
+        `;
+      }
+
+      function renderGalleryUI() {
+        const container = document.getElementById('gallery-thumbs-container');
+        if (!container) return;
+        container.innerHTML = '';
+
+        document.querySelectorAll('.bg-mode-btn').forEach((b) => {
+          b.classList.toggle('btn-gold', b.dataset.bgmode === state.bgMode);
+        });
+
+        if (mediaCache.gallery.length === 0) {
+          container.innerHTML = `<div style="grid-column:1/-1; font-size:11.5px; color:#94A3B8; text-align:center; padding:10px 0;">No background photos uploaded yet.</div>`;
+          return;
+        }
+
+        mediaCache.gallery.forEach((photo) => {
+          const card = document.createElement('div');
+          card.className = `gallery-thumb ${photo.id === state.activeBgId ? 'active' : ''}`;
+          card.innerHTML = `
+            <img src="${photo.dataUrl}" alt="${escapeHTML(photo.name || 'Photo')}" />
+            <button class="gallery-thumb-del" title="Remove Photo">×</button>
+          `;
+          card.addEventListener('click', (e) => {
+            if (e.target.classList.contains('gallery-thumb-del')) return;
+            state.activeBgId = photo.id;
+            state.bgMode = 'single';
+            renderGalleryUI();
+            renderStageBackground();
+            broadcastState();
+          });
+          card.querySelector('.gallery-thumb-del').addEventListener('click', async (e) => {
+            e.stopPropagation();
+            mediaCache.gallery = mediaCache.gallery.filter((p) => p.id !== photo.id);
+            if (state.activeBgId === photo.id) {
+              state.activeBgId = mediaCache.gallery[0] ? mediaCache.gallery[0].id : null;
+            }
+            await idbPut('gallery', mediaCache.gallery);
+            renderGalleryUI();
+            renderStageBackground();
+            broadcastState(true);
+          });
+          container.appendChild(card);
+        });
+      }
+
+      /* =========================================================================
+         13. BRANDING MEDIA & AUTO-MATCH COLORS FROM IMAGE 1
+         ========================================================================= */
+      function applyBrandingMedia() {
+        const headerLogo = document.getElementById('stage-header-logo');
+        const dialLogo = document.getElementById('analog-face-logo');
+        const pImg1 = document.getElementById('preview-img1');
+        const pImg2 = document.getElementById('preview-img2');
+        const topIcon = document.getElementById('topbar-app-icon');
+        const modalIcon = document.getElementById('modal-app-icon-preview');
+
+        if (headerLogo) headerLogo.src = mediaCache.img1;
+        if (dialLogo) dialLogo.src = mediaCache.img1;
+        if (pImg1) pImg1.src = mediaCache.img1;
+        if (pImg2) pImg2.src = mediaCache.img2;
+        if (topIcon) topIcon.src = mediaCache.img1;
+        if (modalIcon) modalIcon.src = mediaCache.img2;
+      }
+
+      function autoMatchColorsFromLogo() {
+        const img = new Image();
+        img.crossOrigin = 'anonymous';
+        img.onload = () => {
+          try {
+            const c = document.createElement('canvas');
+            c.width = 64;
+            c.height = 64;
+            const ctx = c.getContext('2d');
+            ctx.drawImage(img, 0, 0, 64, 64);
+            const data = ctx.getImageData(0, 0, 64, 64).data;
+
+            let darkSum = [0, 0, 0, 0];
+            let vibrantBuckets = [];
+
+            for (let i = 0; i < data.length; i += 4) {
+              const r = data[i], g = data[i + 1], b = data[i + 2], a = data[i + 3];
+              if (a < 160) continue;
+              const max = Math.max(r, g, b);
+              const min = Math.min(r, g, b);
+              const sat = max === 0 ? 0 : (max - min) / max;
+              const lum = (0.299 * r + 0.587 * g + 0.114 * b) / 255;
+
+              if (lum < 0.32 && sat > 0.12) {
+                darkSum[0] += r; darkSum[1] += g; darkSum[2] += b; darkSum[3]++;
+              } else if (sat > 0.32 && lum > 0.28 && lum < 0.88) {
+                vibrantBuckets.push({ r, g, b, sat, lum });
+              }
+            }
+
+            const toHex = (r, g, b) => '#' + [r, g, b].map((v) => Math.max(0, Math.min(255, Math.round(v))).toString(16).padStart(2, '0')).join('');
+
+            let deep = '#040B1F';
+            let surface = '#061336';
+            if (darkSum[3] > 10) {
+              const dr = darkSum[0] / darkSum[3];
+              const dg = darkSum[1] / darkSum[3];
+              const db = darkSum[2] / darkSum[3];
+              deep = toHex(dr * 0.48, dg * 0.48, db * 0.48);
+              surface = toHex(dr * 0.85, dg * 0.85, db * 0.85);
+            }
+
+            let gold = '#D8B863';
+            let flame = '#F27918';
+            if (vibrantBuckets.length > 0) {
+              vibrantBuckets.sort((a, b) => b.lum - a.lum);
+              const lightAccent = vibrantBuckets[Math.floor(vibrantBuckets.length * 0.2)];
+              gold = toHex(lightAccent.r, lightAccent.g, lightAccent.b);
+
+              vibrantBuckets.sort((a, b) => b.sat - a.sat);
+              const boldAccent = vibrantBuckets[0];
+              flame = toHex(boldAccent.r, boldAccent.g, boldAccent.b);
+            }
+
+            state.theme = { deep, surface, gold, flame };
+            applyStateToStage();
+            syncControlsFromState();
+            broadcastState();
+            buildAndInjectPWAManifest();
+            showToast('Theme colors auto-matched from Image 1 logo.');
+          } catch {
+            showToast('Could not sample pixels from this image.');
+          }
+        };
+        img.src = mediaCache.img1;
+      }
+
+      /* =========================================================================
+         14. APPLY STATE TO STAGE & CONTROLS
+         ========================================================================= */
+      function applyStateToStage() {
+        const root = document.documentElement;
+        root.style.setProperty('--bg-deep', state.theme.deep);
+        root.style.setProperty('--bg-surface', state.theme.surface);
+        root.style.setProperty('--accent-gold', state.theme.gold);
+        root.style.setProperty('--accent-flame', state.theme.flame);
+
+        root.style.setProperty('--header-brand-size', `${state.brandFontSize}px`);
+        root.style.setProperty('--header-service-size', `${state.serviceFontSize}px`);
+        root.style.setProperty('--analog-font-size', String(state.analogFontSize));
+        root.style.setProperty('--analog-date-size', `${state.analogDateSize}px`);
+        root.style.setProperty('--dial-logo-opacity', String((Number(state.dialLogoOpacity) || 0) / 100));
+        root.style.setProperty('--digital-ampm-size', `${state.ampmFontSize}px`);
+        root.style.setProperty('--marquee-font-size', `${state.marqueeFontSize}px`);
+        root.style.setProperty('--marquee-duration', `${state.marqueeSpeed}s`);
+        root.style.setProperty('--stage-bg-opacity', String((Number(state.bgOpacity) || 0) / 100));
+        root.style.setProperty('--stage-bg-blur', `${state.bgBlur}px`);
+
+        // Meta theme color
+        const metaTheme = document.querySelector('meta[name="theme-color"]');
+        if (metaTheme) metaTheme.setAttribute('content', state.theme.deep);
+
+        // Header text
+        document.getElementById('stage-service-name').textContent = state.serviceName || 'Sunday Celebration Service';
+
+        // Active Clock Mode
+        if (state.mode !== 'analog' && state.mode !== 'digital') {
+          state.mode = 'analog';
+        }
+        document.getElementById('view-analog').classList.toggle('active', state.mode === 'analog');
+        document.getElementById('view-digital').classList.toggle('active', state.mode === 'digital');
+
+        // Blackout & Silent Flash
+        stageEl.classList.toggle('blackout-active', Boolean(state.blackout));
+        stageEl.classList.toggle('flash-alert-active', Boolean(state.flashAlert));
+
+        buildAnalogDialFace();
+        renderMarqueeStage();
+        recomputeStageMetrics();
+      }
+
+      function syncControlsFromState() {
+        if (IS_EXTERNAL_STAGE) return;
+
+        document.querySelectorAll('.mode-pill').forEach((btn) => {
+          btn.classList.toggle('active', btn.dataset.mode === state.mode);
+        });
+
+        document.getElementById('input-service-name').value = state.serviceName;
+        document.getElementById('range-brand-size').value = state.brandFontSize;
+        document.getElementById('val-brand-size').textContent = `${state.brandFontSize}px`;
+        document.getElementById('range-service-size').value = state.serviceFontSize;
+        document.getElementById('val-service-size').textContent = `${state.serviceFontSize}px`;
+
+        document.getElementById('range-analog-font').value = state.analogFontSize;
+        document.getElementById('val-analog-font').textContent = `${state.analogFontSize}`;
+        document.getElementById('range-analog-date-size').value = state.analogDateSize;
+        document.getElementById('val-analog-date-size').textContent = `${state.analogDateSize}px`;
+        document.getElementById('range-dial-logo-opacity').value = state.dialLogoOpacity;
+        document.getElementById('val-dial-logo-opacity').textContent = `${state.dialLogoOpacity}%`;
+        document.getElementById('chk-smooth-sweep').checked = state.smoothSweep;
+        document.getElementById('chk-roman-numerals').checked = state.romanNumerals;
+
+        document.getElementById('range-ampm-size').value = state.ampmFontSize;
+        document.getElementById('val-ampm-size').textContent = `${state.ampmFontSize}px`;
+        document.getElementById('chk-show-seconds').checked = state.showSeconds;
+        document.getElementById('chk-24h-format').checked = state.use24Hour;
+
+        document.getElementById('chk-marquee-visible').checked = state.marqueeVisible;
+        document.getElementById('chk-marquee-paused').checked = state.marqueePaused;
+        document.getElementById('range-marquee-size').value = state.marqueeFontSize;
+        document.getElementById('val-marquee-size').textContent = `${state.marqueeFontSize}px`;
+        document.getElementById('range-marquee-speed').value = state.marqueeSpeed;
+        document.getElementById('val-marquee-speed').textContent = `${state.marqueeSpeed}s`;
+        renderMarqueeAdminList();
+
+        document.getElementById('color-bg-deep').value = state.theme.deep;
+        document.getElementById('color-bg-surface').value = state.theme.surface;
+        document.getElementById('color-accent-gold').value = state.theme.gold;
+        document.getElementById('color-accent-flame').value = state.theme.flame;
+
+        document.getElementById('range-bg-opacity').value = state.bgOpacity;
+        document.getElementById('val-bg-opacity').textContent = `${state.bgOpacity}%`;
+        document.getElementById('range-bg-blur').value = state.bgBlur;
+        document.getElementById('val-bg-blur').textContent = `${state.bgBlur}px`;
+        document.getElementById('range-slideshow-sec').value = state.slideshowSec;
+        document.getElementById('val-slideshow-sec').textContent = `${state.slideshowSec}s`;
+
+        document.getElementById('range-flash-duration').value = state.flashDuration;
+        document.getElementById('val-flash-duration').textContent = state.flashDuration > 0 ? `${state.flashDuration}s` : 'Manual';
+
+        const btnBlackout = document.getElementById('btn-blackout');
+        const btnPanelBlackout = document.getElementById('btn-panel-blackout');
+        btnBlackout.classList.toggle('btn-danger-active', state.blackout);
+        btnPanelBlackout.classList.toggle('btn-danger-active', state.blackout);
+
+        const btnFlash = document.getElementById('btn-flash-alert');
+        btnFlash.classList.toggle('btn-flame', state.flashAlert);
+      }
+
+      /* =========================================================================
+         15. SILENT FLASH ALERT & BLACKOUT CONTROLS
+         ========================================================================= */
+      function triggerSilentFlash() {
+        clearTimeout(flashTimeoutId);
+        state.flashAlert = !state.flashAlert;
+        applyStateToStage();
+        syncControlsFromState();
+        broadcastState();
+
+        if (state.flashAlert && Number(state.flashDuration) > 0) {
+          flashTimeoutId = setTimeout(() => {
+            state.flashAlert = false;
+            applyStateToStage();
+            syncControlsFromState();
+            broadcastState();
+          }, Number(state.flashDuration) * 1000);
+        }
+      }
+
+      function toggleBlackout() {
+        state.blackout = !state.blackout;
+        applyStateToStage();
+        syncControlsFromState();
+        broadcastState();
+        showToast(state.blackout ? 'Stage Blackout ACTIVE' : 'Stage Blackout Cleared');
+      }
+
+      /* =========================================================================
+         16. EXTEND TO EXTERNAL DISPLAY (WINDOW MANAGEMENT API + POPUP FALLBACK)
+         ========================================================================= */
+      function getStagePopupURL() {
+        try {
+          if (/^https?:|^file:/i.test(window.location.protocol)) {
+            const url = new URL(window.location.href);
+            url.searchParams.set('mode', 'stage');
+            url.hash = 'stage';
+            return url.href;
+          }
+        } catch {}
+        return null;
+      }
+
+      function openExtendedStageWindow(screenTarget = null) {
+        const left = screenTarget ? screenTarget.availLeft : (window.screen.availLeft || 0) + 60;
+        const top = screenTarget ? screenTarget.availTop : (window.screen.availTop || 0) + 60;
+        const width = screenTarget ? screenTarget.availWidth : Math.min(1280, window.screen.availWidth);
+        const height = screenTarget ? screenTarget.availHeight : Math.min(720, window.screen.availHeight);
+        const features = `left=${left},top=${top},width=${width},height=${height},popup=yes,menubar=no,toolbar=no,location=no,status=no`;
+
+        let popup = null;
+        const stageUrl = getStagePopupURL();
+        if (stageUrl) {
+          popup = window.open(stageUrl, 'GGPIC_Clock_Stage_Display', features);
+        } else {
+          // Fallback for embedded srcdoc preview environments
+          const htmlClone = '<!DOCTYPE html>\n' + document.documentElement.outerHTML;
+          const blob = new Blob([htmlClone], { type: 'text/html' });
+          const blobUrl = URL.createObjectURL(blob) + '#stage';
+          popup = window.open(blobUrl, 'GGPIC_Clock_Stage_Display', features);
+        }
+
+        if (!popup) {
+          showToast('Popup blocked by browser. Please allow popups for GGPIC Clock.');
+          return;
+        }
+
+        externalStageWindows.push(popup);
+        showToast(screenTarget ? `Extended stage to ${screenTarget.label || 'External Display'}` : 'Stage window opened — click inside it for True Fullscreen');
+        setTimeout(() => broadcastState(true), 600);
+        setTimeout(() => broadcastState(true), 1500);
+      }
+
+      async function detectConnectedScreens() {
+        const listEl = document.getElementById('detected-screens-list');
+        if (!listEl) return;
+
+        if (!('getScreenDetails' in window)) {
+          listEl.innerHTML = `<div style="font-size:11.5px; color:#94A3B8;">Window Management API not available in this context. Use "Open Stage Window" and drag it to your TV/LED display.</div>`;
+          showToast('Using standard Popup Window mode for external screens.');
+          return;
+        }
+
+        try {
+          const details = await window.getScreenDetails();
+          const screens = details.screens || [];
+          listEl.innerHTML = '';
+
+          screens.forEach((scr, idx) => {
+            const btn = document.createElement('button');
+            btn.className = 'btn';
+            btn.style.justifyContent = 'space-between';
+            btn.innerHTML = `
+              <span>🖥️ ${escapeHTML(scr.label || `Display ${idx + 1}`)} ${scr.isPrimary ? '(Primary)' : '(External)'}</span>
+              <span style="color:#D8B863; font-size:11px;">${scr.width}×${scr.height}</span>
+            `;
+            btn.addEventListener('click', () => openExtendedStageWindow(scr));
+            listEl.appendChild(btn);
+          });
+
+          const external = screens.find((s) => !s.isPrimary);
+          showToast(external ? `Detected ${screens.length} screens! Click your TV/LED screen to extend.` : `Detected ${screens.length} display.`);
+        } catch {
+          listEl.innerHTML = `<div style="font-size:11.5px; color:#FCA5A5;">Screen permission declined. You can still use "Open Stage Window".</div>`;
+        }
+      }
+
+      /* =========================================================================
+         17. WIRE UP OPERATOR CONSOLE EVENTS
+         ========================================================================= */
+      function initOperatorBindings() {
+        if (IS_EXTERNAL_STAGE) return;
+
+        // Sidebar tabs
+        document.querySelectorAll('.sidebar-tab').forEach((tabBtn) => {
+          tabBtn.addEventListener('click', () => {
+            document.querySelectorAll('.sidebar-tab').forEach((b) => b.classList.remove('active'));
+            document.querySelectorAll('.tab-pane').forEach((p) => p.classList.remove('active'));
+            tabBtn.classList.add('active');
+            document.getElementById(tabBtn.dataset.tab).classList.add('active');
+          });
+        });
+
+        // Collapse sidebar
+        document.getElementById('btn-toggle-sidebar').addEventListener('click', () => {
+          document.getElementById('operator-sidebar').classList.toggle('collapsed');
+          setTimeout(recomputeStageMetrics, 220);
+        });
+
+        // Mode switcher
+        document.querySelectorAll('.mode-pill').forEach((btn) => {
+          btn.addEventListener('click', () => {
+            state.mode = btn.dataset.mode;
+            applyStateToStage();
+            syncControlsFromState();
+            broadcastState();
+          });
+        });
+
+        // Topbar broadcast actions
+        document.getElementById('btn-enter-fullscreen').addEventListener('click', enterStageFullscreen);
+        document.getElementById('btn-blackout').addEventListener('click', toggleBlackout);
+        document.getElementById('btn-panel-blackout').addEventListener('click', toggleBlackout);
+        document.getElementById('btn-flash-alert').addEventListener('click', triggerSilentFlash);
+        document.getElementById('btn-panel-flash').addEventListener('click', triggerSilentFlash);
+        document.getElementById('btn-quick-extend').addEventListener('click', () => openExtendedStageWindow());
+        document.getElementById('btn-open-stage-window').addEventListener('click', () => openExtendedStageWindow());
+        document.getElementById('btn-detect-screens').addEventListener('click', detectConnectedScreens);
+
+        // Copy Stage URL (using execCommand fallback safe inside iframes)
+        document.getElementById('btn-copy-stage-url').addEventListener('click', () => {
+          const url = getStagePopupURL() || (window.location.href.split('#')[0] + '#stage');
+          const ta = document.createElement('textarea');
+          ta.value = url;
+          ta.style.position = 'fixed';
+          ta.style.opacity = '0';
+          document.body.appendChild(ta);
+          ta.select();
+          try {
+            document.execCommand('copy');
+            showToast('Stage URL copied to clipboard.');
+          } catch {
+            showToast('Unable to copy automatically — open Stage Window directly.');
+          }
+          document.body.removeChild(ta);
+        });
+
+        // Header controls
+        document.getElementById('input-service-name').addEventListener('input', (e) => {
+          state.serviceName = e.target.value;
+          applyStateToStage();
+          broadcastState();
+        });
+
+        document.getElementById('range-brand-size').addEventListener('input', (e) => {
+          state.brandFontSize = Number(e.target.value);
+          document.getElementById('val-brand-size').textContent = `${state.brandFontSize}px`;
+          applyStateToStage();
+          broadcastState();
+        });
+
+        document.getElementById('range-service-size').addEventListener('input', (e) => {
+          state.serviceFontSize = Number(e.target.value);
+          document.getElementById('val-service-size').textContent = `${state.serviceFontSize}px`;
+          applyStateToStage();
+          broadcastState();
+        });
+
+        document.getElementById('btn-reset-header-sizes').addEventListener('click', () => {
+          state.brandFontSize = 25;
+          state.serviceFontSize = 25;
+          applyStateToStage();
+          syncControlsFromState();
+          broadcastState();
+        });
+
+        // Analog controls
+        document.getElementById('range-analog-font').addEventListener('input', (e) => {
+          state.analogFontSize = Number(e.target.value);
+          document.getElementById('val-analog-font').textContent = `${state.analogFontSize}`;
+          applyStateToStage();
+          broadcastState();
+        });
+
+        document.getElementById('range-analog-date-size').addEventListener('input', (e) => {
+          state.analogDateSize = Number(e.target.value);
+          document.getElementById('val-analog-date-size').textContent = `${state.analogDateSize}px`;
+          applyStateToStage();
+          broadcastState();
+        });
+
+        document.getElementById('range-dial-logo-opacity').addEventListener('input', (e) => {
+          state.dialLogoOpacity = Number(e.target.value);
+          document.getElementById('val-dial-logo-opacity').textContent = `${state.dialLogoOpacity}%`;
+          applyStateToStage();
+          broadcastState();
+        });
+
+        document.getElementById('chk-smooth-sweep').addEventListener('change', (e) => {
+          state.smoothSweep = e.target.checked;
+          broadcastState();
+        });
+
+        document.getElementById('chk-roman-numerals').addEventListener('change', (e) => {
+          state.romanNumerals = e.target.checked;
+          applyStateToStage();
+          broadcastState();
+        });
+
+        document.getElementById('btn-reset-analog-defaults').addEventListener('click', () => {
+          state.analogFontSize = 200;
+          state.analogDateSize = 25;
+          state.dialLogoOpacity = 32;
+          applyStateToStage();
+          syncControlsFromState();
+          broadcastState();
+        });
+
+        // Digital controls
+        document.getElementById('range-ampm-size').addEventListener('input', (e) => {
+          state.ampmFontSize = Number(e.target.value);
+          document.getElementById('val-ampm-size').textContent = `${state.ampmFontSize}px`;
+          applyStateToStage();
+          broadcastState();
+        });
+
+        document.getElementById('btn-reset-ampm').addEventListener('click', () => {
+          state.ampmFontSize = 100;
+          applyStateToStage();
+          syncControlsFromState();
+          broadcastState();
+        });
+
+        document.getElementById('chk-show-seconds').addEventListener('change', (e) => {
+          state.showSeconds = e.target.checked;
+          recomputeStageMetrics();
+          broadcastState();
+        });
+
+        document.getElementById('chk-24h-format').addEventListener('change', (e) => {
+          state.use24Hour = e.target.checked;
+          recomputeStageMetrics();
+          broadcastState();
+        });
+
+        // Marquee controls
+        document.getElementById('chk-marquee-visible').addEventListener('change', (e) => {
+          state.marqueeVisible = e.target.checked;
+          renderMarqueeStage();
+          broadcastState();
+        });
+
+        document.getElementById('chk-marquee-paused').addEventListener('change', (e) => {
+          state.marqueePaused = e.target.checked;
+          renderMarqueeStage();
+          broadcastState();
+        });
+
+        document.getElementById('range-marquee-size').addEventListener('input', (e) => {
+          state.marqueeFontSize = Number(e.target.value);
+          document.getElementById('val-marquee-size').textContent = `${state.marqueeFontSize}px`;
+          applyStateToStage();
+          broadcastState();
+        });
+
+        document.getElementById('btn-reset-marquee-size').addEventListener('click', () => {
+          state.marqueeFontSize = 40;
+          applyStateToStage();
+          syncControlsFromState();
+          broadcastState();
+        });
+
+        document.getElementById('range-marquee-speed').addEventListener('input', (e) => {
+          state.marqueeSpeed = Number(e.target.value);
+          document.getElementById('val-marquee-speed').textContent = `${state.marqueeSpeed}s`;
+          applyStateToStage();
+          broadcastState();
+        });
+
+        const addMarqueeItem = () => {
+          const inp = document.getElementById('input-new-marquee');
+          const txt = inp.value.trim();
+          if (!txt) return;
+          state.marqueeItems.push(txt);
+          inp.value = '';
+          renderMarqueeStage();
+          renderMarqueeAdminList();
+          broadcastState();
+        };
+
+        document.getElementById('btn-add-marquee').addEventListener('click', addMarqueeItem);
+        document.getElementById('input-new-marquee').addEventListener('keydown', (e) => {
+          if (e.key === 'Enter') addMarqueeItem();
+        });
+
+        // Media & Logos (Image 1, Image 2, Gallery)
+        document.getElementById('file-upload-img1').addEventListener('change', (e) => {
+          const file = e.target.files && e.target.files[0];
+          if (!file) return;
+          readFileAsDataURL(file, async (dataUrl) => {
+            mediaCache.img1 = dataUrl;
+            await idbPut('img1', dataUrl);
+            applyBrandingMedia();
+            broadcastState(true);
+            showToast('Image 1 updated (Header + Analog Clock Face).');
+          });
+          e.target.value = '';
+        });
+
+        document.getElementById('btn-reset-img1').addEventListener('click', async () => {
+          mediaCache.img1 = DEFAULT_IMG1;
+          await idbPut('img1', null);
+          applyBrandingMedia();
+          broadcastState(true);
+          showToast('Restored default Champions Assembly crest.');
+        });
+
+        document.getElementById('btn-auto-match-colors').addEventListener('click', autoMatchColorsFromLogo);
+
+        document.getElementById('file-upload-img2').addEventListener('change', (e) => {
+          const file = e.target.files && e.target.files[0];
+          if (!file) return;
+          readFileAsDataURL(file, async (dataUrl) => {
+            mediaCache.img2 = dataUrl;
+            await idbPut('img2', dataUrl);
+            applyBrandingMedia();
+            await buildAndInjectPWAManifest();
+            showToast('Image 2 packaged into 512×512 & 192×192 PWA Manifest.');
+          });
+          e.target.value = '';
+        });
+
+        document.getElementById('btn-download-icon-512').addEventListener('click', async () => {
+          const png = icon512DataUrl || (await renderImageToPngSize(mediaCache.img2, 512));
+          const a = document.createElement('a');
+          a.href = png;
+          a.download = 'ggpic-clock-icon-512.png';
+          document.body.appendChild(a);
+          a.click();
+          document.body.removeChild(a);
+          showToast('Downloaded 512×512 Chrome desktop app icon.');
+        });
+
+        document.getElementById('btn-reset-img2').addEventListener('click', async () => {
+          mediaCache.img2 = DEFAULT_IMG2;
+          await idbPut('img2', null);
+          applyBrandingMedia();
+          await buildAndInjectPWAManifest();
+          showToast('Restored default GGPIC Clock App Icon.');
+        });
+
+        // Theme Presets
+        const presetGrid = document.getElementById('theme-presets-grid');
+        THEME_PRESETS.forEach((p) => {
+          const btn = document.createElement('button');
+          btn.className = 'preset-btn';
+          btn.innerHTML = `
+            <span class="preset-swatches">
+              <span style="background:${p.deep};"></span>
+              <span style="background:${p.gold};"></span>
+              <span style="background:${p.flame};"></span>
+            </span>
+            <span>${escapeHTML(p.name)}</span>
+          `;
+          btn.addEventListener('click', () => {
+            state.theme = { deep: p.deep, surface: p.surface, gold: p.gold, flame: p.flame };
+            applyStateToStage();
+            syncControlsFromState();
+            broadcastState();
+            buildAndInjectPWAManifest();
+          });
+          presetGrid.appendChild(btn);
+        });
+
+        // Custom Theme Color Pickers
+        const bindColorPicker = (id, key) => {
+          document.getElementById(id).addEventListener('input', (e) => {
+            state.theme[key] = e.target.value;
+            applyStateToStage();
+            broadcastState();
+          });
+        };
+        bindColorPicker('color-bg-deep', 'deep');
+        bindColorPicker('color-bg-surface', 'surface');
+        bindColorPicker('color-accent-gold', 'gold');
+        bindColorPicker('color-accent-flame', 'flame');
+
+        // Stage Background Gallery Uploads & Controls
+        document.getElementById('file-upload-gallery').addEventListener('change', (e) => {
+          const files = Array.from(e.target.files || []);
+          if (!files.length) return;
+          let processed = 0;
+          files.forEach((file) => {
+            readFileAsDataURL(file, async (dataUrl) => {
+              const item = {
+                id: 'bg_' + Date.now() + '_' + Math.random().toString(36).slice(2, 7),
+                dataUrl,
+                name: file.name
+              };
+              mediaCache.gallery.push(item);
+              if (!state.activeBgId) state.activeBgId = item.id;
+              processed++;
+              if (processed === files.length) {
+                await idbPut('gallery', mediaCache.gallery);
+                renderGalleryUI();
+                renderStageBackground();
+                broadcastState(true);
+                showToast(`Added ${files.length} stage background photo${files.length > 1 ? 's' : ''}.`);
+              }
+            });
+          });
+          e.target.value = '';
+        });
+
+        document.getElementById('btn-clear-gallery').addEventListener('click', async () => {
+          mediaCache.gallery = [];
+          state.activeBgId = null;
+          await idbPut('gallery', []);
+          renderGalleryUI();
+          renderStageBackground();
+          broadcastState(true);
+          showToast('Stage background gallery cleared.');
+        });
+
+        document.querySelectorAll('.bg-mode-btn').forEach((btn) => {
+          btn.addEventListener('click', () => {
+            state.bgMode = btn.dataset.bgmode;
+            renderGalleryUI();
+            renderStageBackground();
+            broadcastState();
+          });
+        });
+
+        document.getElementById('range-bg-opacity').addEventListener('input', (e) => {
+          state.bgOpacity = Number(e.target.value);
+          document.getElementById('val-bg-opacity').textContent = `${state.bgOpacity}%`;
+          applyStateToStage();
+          broadcastState();
+        });
+
+        document.getElementById('range-bg-blur').addEventListener('input', (e) => {
+          state.bgBlur = Number(e.target.value);
+          document.getElementById('val-bg-blur').textContent = `${state.bgBlur}px`;
+          applyStateToStage();
+          broadcastState();
+        });
+
+        document.getElementById('range-slideshow-sec').addEventListener('input', (e) => {
+          state.slideshowSec = Number(e.target.value);
+          document.getElementById('val-slideshow-sec').textContent = `${state.slideshowSec}s`;
+          renderStageBackground();
+          broadcastState();
+        });
+
+        document.getElementById('range-flash-duration').addEventListener('input', (e) => {
+          state.flashDuration = Number(e.target.value);
+          document.getElementById('val-flash-duration').textContent = state.flashDuration > 0 ? `${state.flashDuration}s` : 'Manual';
+          broadcastState();
+        });
+
+        // PWA Install Prompt & Offline Download Modal
+        const installModal = document.getElementById('install-modal-backdrop');
+        const openInstallModal = () => {
+          if (installModal) installModal.classList.add('open');
+        };
+        const closeInstallModal = () => {
+          if (installModal) installModal.classList.remove('open');
+        };
+
+        const handleInstallAction = async () => {
+          if (deferredInstallPrompt) {
+            deferredInstallPrompt.prompt();
+            await deferredInstallPrompt.userChoice;
+            deferredInstallPrompt = null;
+            return;
+          }
+          openInstallModal();
+        };
+
+        window.addEventListener('beforeinstallprompt', (e) => {
+          e.preventDefault();
+          deferredInstallPrompt = e;
+          const guide = document.getElementById('modal-chrome-guide');
+          if (guide) guide.textContent = 'Chrome Direct Install is ready! Click the button above to install GGPIC Clock to your desktop.';
+        });
+
+        window.addEventListener('appinstalled', () => {
+          deferredInstallPrompt = null;
+          const badge = document.getElementById('installed-status-badge');
+          if (badge) badge.classList.add('visible');
+          closeInstallModal();
+          showToast('GGPIC Clock installed as a Chrome Desktop App!');
+        });
+
+        document.getElementById('btn-topbar-install').addEventListener('click', handleInstallAction);
+        document.getElementById('btn-install-pwa').addEventListener('click', handleInstallAction);
+        document.getElementById('btn-close-install-modal').addEventListener('click', closeInstallModal);
+        installModal.addEventListener('click', (e) => {
+          if (e.target === installModal) closeInstallModal();
+        });
+
+        document.getElementById('btn-modal-chrome-install').addEventListener('click', async () => {
+          if (deferredInstallPrompt) {
+            deferredInstallPrompt.prompt();
+            await deferredInstallPrompt.userChoice;
+            deferredInstallPrompt = null;
+            closeInstallModal();
+          } else {
+            showToast('Use Chrome Menu (⋮) → Cast, save, and share → Install page as app…');
+          }
+        });
+
+        document.getElementById('btn-download-standalone-html').addEventListener('click', downloadStandaloneOfflineApp);
+        document.getElementById('btn-modal-dl-icon').addEventListener('click', async () => {
+          const png = icon512DataUrl || (await renderImageToPngSize(mediaCache.img2, 512));
+          const a = document.createElement('a');
+          a.href = png;
+          a.download = 'ggpic-clock-icon-512.png';
+          document.body.appendChild(a);
+          a.click();
+          document.body.removeChild(a);
+          showToast('Downloaded ggpic-clock-icon-512.png');
+        });
+        document.getElementById('btn-modal-dl-manifest').addEventListener('click', () => {
+          triggerBlobDownload('manifest.webmanifest', latestManifestJsonText || '{}', 'application/manifest+json');
+          showToast('Downloaded manifest.webmanifest');
+        });
+        document.getElementById('btn-modal-dl-sw').addEventListener('click', () => {
+          triggerBlobDownload('sw.js', OFFLINE_SW_SOURCE, 'application/javascript');
+          showToast('Downloaded offline service worker (sw.js)');
+        });
+      }
+
+      /* =========================================================================
+         18. KEYBOARD SHORTCUTS (F, ESC, B, A)
+         ========================================================================= */
+      function isTextEditingElement(el) {
+        if (!el) return false;
+        if (el.isContentEditable) return true;
+        const tag = el.tagName ? el.tagName.toLowerCase() : '';
+        if (tag === 'textarea') return true;
+        if (tag === 'input') {
+          const type = (el.type || 'text').toLowerCase();
+          return ['text', 'search', 'url', 'tel', 'email', 'password', 'number'].includes(type);
+        }
+        return false;
+      }
+
+      document.addEventListener('keydown', (e) => {
+        if (e.key === 'Escape') {
+          if (isStageFullscreen || getFullscreenElement()) {
+            e.preventDefault();
+            exitStageFullscreen();
+          }
+          return;
+        }
+
+        if (e.ctrlKey || e.metaKey || e.altKey) return;
+        if (isTextEditingElement(e.target) || isTextEditingElement(document.activeElement)) return;
+
+        const key = (e.key || '').toLowerCase();
+        const code = e.code || '';
+        if (key === 'f' || code === 'KeyF') {
+          e.preventDefault();
+          toggleStageFullscreen();
+        } else if ((key === 'b' || code === 'KeyB') && !IS_EXTERNAL_STAGE) {
+          e.preventDefault();
+          toggleBlackout();
+        } else if ((key === 'a' || code === 'KeyA') && !IS_EXTERNAL_STAGE) {
+          e.preventDefault();
+          triggerSilentFlash();
+        }
+      }, true);
+
+      /* =========================================================================
+         19. UTILITIES
+         ========================================================================= */
+      function readFileAsDataURL(file, cb) {
+        const reader = new FileReader();
+        reader.onload = () => cb(reader.result);
+        reader.readAsDataURL(file);
+      }
+
+      function escapeHTML(str) {
+        return String(str)
+          .replace(/&/g, '&amp;')
+          .replace(/</g, '&lt;')
+          .replace(/>/g, '&gt;')
+          .replace(/"/g, '&quot;');
+      }
+
+      function showToast(message) {
+        if (IS_EXTERNAL_STAGE) return;
+        const container = document.getElementById('toast-container');
+        if (!container) return;
+        const el = document.createElement('div');
+        el.className = 'toast-item';
+        el.textContent = message;
+        container.appendChild(el);
+        setTimeout(() => {
+          el.style.opacity = '0';
+          el.style.transition = 'opacity 0.25s ease';
+          setTimeout(() => el.remove(), 260);
+        }, 3000);
+      }
+
+      /* =========================================================================
+         20. BOOT SEQUENCE
+         ========================================================================= */
+      async function boot() {
+        // Lock immediately into stage-only mode if opened as external TV/LED window
+        if (IS_EXTERNAL_STAGE) {
+          document.body.classList.add('stage-only-mode');
+          stageEl.classList.add('is-fullscreen');
+          isStageFullscreen = true;
+          fsModeStatusEl.textContent = 'Extended Stage Window';
+        }
+
+        initOperatorBindings();
+        applyStateToStage();
+        syncControlsFromState();
+        buildAndInjectPWAManifest();
+        await loadAllMediaFromIDB();
+
+        if (IS_EXTERNAL_STAGE) {
+          // Request fresh state from operator console after local IDB finishes loading
+          if (syncChannel) {
+            try { syncChannel.postMessage({ type: 'GGPIC_REQUEST_SYNC' }); } catch {}
+          }
+          if (window.opener) {
+            try { window.opener.postMessage({ type: 'GGPIC_REQUEST_SYNC' }, '*'); } catch {}
+          }
+          // Safely attempt native fullscreen; show sleek auto-hiding click pill if blocked by browser gesture policy
+          const res = await requestNativeFullscreen(document.documentElement);
+          if (!res.ok) {
+            showExternalFsPill();
+          }
+        }
+
+        updateInstalledAppStatus();
+        registerOfflineServiceWorker();
+        recomputeStageMetrics();
+        requestAnimationFrame(tickClockLoop);
+      }
+
+      if (document.readyState === 'loading') {
+        window.addEventListener('DOMContentLoaded', boot);
+      } else {
+        boot();
+      }
+    })();
+  </script>
+</body>
+</html>
